@@ -46,6 +46,9 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [complete, setComplete] = useState(Boolean(profile.full_name && profile.specialty));
   const [savedForm, setSavedForm] = useState(() => JSON.stringify([form, online]));
+  // Name and PMDC number are fixed once MedConnect has verified them.
+  const locked = new Set(profile.locked_fields ?? []);
+  const lockedHint = "Verified by MedConnect. To change it, contact MedConnect support.";
   useLeaveGuard(JSON.stringify([form, online]) !== savedForm);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -76,7 +79,11 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
       setComplete(Boolean(saved.full_name && saved.specialty));
       setSavedForm(JSON.stringify([form, online]));
       reloadProfile();
-      setMessage({ tone: "success", text: "Profile saved. This is what patients see on your public page." });
+      const next =
+        (saved.verification_status === "draft" || saved.verification_status === "rejected") && saved.missing_fields.length === 0
+          ? " Next, submit it for review from your dashboard so patients can find and book you."
+          : "";
+      setMessage({ tone: "success", text: `Profile saved. This is what patients see on your public page.${next}` });
     } catch (err) {
       setMessage({ tone: "error", text: messageOf(err) });
     } finally {
@@ -88,13 +95,26 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
     <div className="space-y-6">
       {welcome && !complete && (
         <Alert tone="info">
-          Welcome to MedConnect! Fill in your profile, then set your availability so patients can book you.
+          Welcome to MedConnect! Fill in your profile and set your availability, then submit your profile for review from your dashboard. Patients can find and book you once MedConnect has checked your PMDC registration.
         </Alert>
       )}
       <Card>
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
-          <Field label="Full name" htmlFor="full_name" required hint='As patients should see it, e.g. "Dr. Ayesha Khan".'>
-            <Input id="full_name" required maxLength={255} value={form.full_name} onChange={set("full_name")} />
+          <Field
+            label="Full name"
+            htmlFor="full_name"
+            required
+            hint={locked.has("full_name") ? lockedHint : 'As patients should see it, e.g. "Dr. Ayesha Khan".'}
+          >
+            <Input
+              id="full_name"
+              required
+              maxLength={255}
+              value={form.full_name}
+              onChange={set("full_name")}
+              readOnly={locked.has("full_name")}
+              className={locked.has("full_name") ? "bg-slate-50 text-slate-600" : undefined}
+            />
           </Field>
           <Field label="Specialty" htmlFor="specialty" hint="Pick a suggestion or type your own.">
             <Input id="specialty" list="specialties" maxLength={255} value={form.specialty} onChange={set("specialty")} />
@@ -116,7 +136,11 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
           <Field
             label="PMDC registration number"
             htmlFor="pmdc_number"
-            hint="Printed on your prescriptions. Needed before you can issue one."
+            hint={
+              locked.has("pmdc_number")
+                ? lockedHint
+                : "MedConnect checks it on the PMDC register before patients can find you. Printed on your prescriptions."
+            }
           >
             <Input
               id="pmdc_number"
@@ -125,6 +149,8 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
               placeholder="e.g. 12345-P"
               value={form.pmdc_number}
               onChange={set("pmdc_number")}
+              readOnly={locked.has("pmdc_number")}
+              className={locked.has("pmdc_number") ? "bg-slate-50 text-slate-600" : undefined}
             />
           </Field>
           <Field label="Experience (years)" htmlFor="experience_years">

@@ -9,6 +9,7 @@ export function CancellationInfo({ appointment, viewer }: { appointment: Appoint
   if (cancelled_by === viewer) headline = "You cancelled this appointment.";
   else if (cancelled_by === "doctor") headline = "The doctor cancelled this appointment.";
   else if (cancelled_by === "patient") headline = "The patient cancelled this appointment.";
+  else if (cancelled_by === "admin") headline = "MedConnect cancelled this appointment.";
   else headline = "This appointment was cancelled.";
 
   const reason =
@@ -24,7 +25,9 @@ export function CancellationInfo({ appointment, viewer }: { appointment: Appoint
       {reason && <p>{reason}</p>}
       {cancellation_note && (
         <p className="mt-1 break-words">
-          <span className="font-medium">{viewer === "patient" ? "Doctor's note: " : "Your note: "}</span>
+          <span className="font-medium">
+            {cancelled_by === "admin" ? "Note from MedConnect: " : viewer === "patient" ? "Doctor's note: " : "Your note: "}
+          </span>
           {cancellation_note}
         </p>
       )}

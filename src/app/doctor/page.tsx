@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { CancelDialog } from "@/components/cancel-dialog";
+import { VerificationBanner } from "@/components/doctor-verification";
 import { DoctorFollowUps } from "@/components/doctor-follow-ups";
 import { CancellationInfo } from "@/components/cancellation-info";
 import { ClosingNote } from "@/components/closing-note";
@@ -384,7 +385,7 @@ function DoctorDashboard() {
         }
       />
 
-      {profileLoaded && !displayName && (
+      {profileLoaded && !displayName && !me && (
         <div className="mt-6">
           <Alert tone="warning">
             Complete your profile so patients can find you.{" "}
@@ -395,7 +396,9 @@ function DoctorDashboard() {
         </div>
       )}
 
-      {me && !me.city && (
+      {me && <VerificationBanner profile={me} onChange={setMe} />}
+
+      {me && !me.city && me.verification_status === "verified" && (
         <div className="mt-6">
           <Alert tone="warning">
             Add your city and area so patients searching in your city can find you. Until then you only appear when patients

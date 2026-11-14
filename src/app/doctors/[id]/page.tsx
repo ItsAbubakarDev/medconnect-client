@@ -6,7 +6,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { NextAvailableLine, OnlineBadge } from "@/components/doctor-card";
+import { NextAvailableLine, OnlineBadge, VerifiedBadge } from "@/components/doctor-card";
 import { DoctorReviews } from "@/components/doctor-reviews";
 import { RatingBadge } from "@/components/rating";
 import { ShareChooser } from "@/components/health/share-chooser";
@@ -155,6 +155,7 @@ function DoctorProfile() {
                 {d.specialty && <p className="text-lg font-medium text-brand-700">{d.specialty}</p>}
                 {d.qualifications && <p className="text-slate-600">{d.qualifications}</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {d.pmdc_verified && <VerifiedBadge />}
                   <RatingBadge average={d.rating_average} count={d.review_count} />
                   {(d.city || d.area) && (
                     <span className="text-sm text-slate-600">{[d.city, d.area].filter(Boolean).join(" · ")}</span>

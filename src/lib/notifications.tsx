@@ -186,6 +186,7 @@ export function notificationHref(n: AppNotification, role: Role): string {
   if (n.type === "prescription_issued" || n.type === "prescription_updated") return `/patient/prescriptions?appointment=${a.id}`;
   if (n.type === "prescription_cancelled") return "/patient/prescriptions";
   if (n.type === "review_received") return "/doctor/reviews";
+  if (n.type.startsWith("doctor_")) return "/doctor"; // verified, rejected, suspended, reinstated
   if (n.type === "follow_up_recommended" || n.type === "follow_up_due") return `/patient/follow-ups/${a.id}`;
   if (n.type === "follow_up_removed") return "/patient";
   if (n.type === "review_replied" || (n.type === "appointment_completed" && role === "patient")) {

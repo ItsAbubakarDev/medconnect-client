@@ -21,7 +21,7 @@ export interface Appointment {
   slot_id: number;
   status: AppointmentStatus;
   notes: string | null;
-  cancelled_by: Role | null;
+  cancelled_by: Role | "admin" | null; // "admin": MedConnect (e.g. the doctor was suspended)
   cancellation_reason: CancellationReason | null;
   cancellation_note: string | null;
   completed_at: string | null;
@@ -74,7 +74,16 @@ export interface DoctorProfile {
   clinic_address: string | null;
   offers_online: boolean;
   pmdc_number: string | null; // printed on prescriptions; needed to issue one
+  // Listed (findable and bookable) only once an admin has verified the profile.
+  verification_status: VerificationStatus;
+  verification_note: string | null; // why it was rejected or suspended
+  verification_submitted_at: string | null;
+  verification_decided_at: string | null;
+  missing_fields: string[]; // what's still needed before it can be submitted
+  locked_fields: string[]; // can't be changed after verification (full_name, pmdc_number)
 }
+
+export type VerificationStatus = "draft" | "pending" | "verified" | "rejected" | "suspended";
 
 export interface DoctorPublic {
   id: number;
@@ -90,6 +99,7 @@ export interface DoctorPublic {
   area: string | null;
   clinic_address: string | null;
   offers_online: boolean;
+  pmdc_verified: boolean; // checked by MedConnect against the PMDC register
   rating_average: number | null; // one decimal; null = no reviews yet ("New")
   review_count: number;
   /** The earliest free, bookable time; null = none within the booking window. */
@@ -222,7 +232,11 @@ export type NotificationType =
   | "reschedule_requested"
   | "reschedule_withdrawn"
   | "reschedule_accepted"
-  | "reschedule_declined";
+  | "reschedule_declined"
+  | "doctor_verified"
+  | "doctor_rejected"
+  | "doctor_suspended"
+  | "doctor_reinstated";
 
 export interface AppNotification {
   id: number;

@@ -31,6 +31,21 @@ export function OnlineBadge() {
   );
 }
 
+/** MedConnect checked this doctor's registration on the PMDC register before listing them. */
+export function VerifiedBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"
+      title="MedConnect checked this doctor's registration with the Pakistan Medical & Dental Council"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 fill-current">
+        <path d="M10 1.5 3.5 4v5.2c0 4 2.8 7.6 6.5 8.8 3.7-1.2 6.5-4.8 6.5-8.8V4L10 1.5Zm-1 11.1-3-3 1.2-1.2L9 10.2l3.8-3.8L14 7.6l-5 5Z" />
+      </svg>
+      PMDC verified
+    </span>
+  );
+}
+
 export function DoctorCard({ doctor }: { doctor: DoctorPublic }) {
   const name = doctor.full_name ?? "Doctor (profile incomplete)";
   const fee = formatFee(doctor.consultation_fee);
@@ -43,6 +58,7 @@ export function DoctorCard({ doctor }: { doctor: DoctorPublic }) {
           <Link href={`/doctors/${doctor.id}`} className="truncate text-lg font-semibold text-ink hover:text-brand-700">
             {name}
           </Link>
+          {doctor.pmdc_verified && <VerifiedBadge />}
           <RatingBadge average={doctor.rating_average} count={doctor.review_count} />
         </div>
         {doctor.specialty && <p className="truncate font-medium text-brand-700">{doctor.specialty}</p>}
