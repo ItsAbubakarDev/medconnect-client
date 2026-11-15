@@ -27,10 +27,19 @@ import { api, messageOf } from "@/lib/api";
 import { clinicToday } from "@/lib/format";
 import { BLOOD_GROUPS, DOCUMENT_LABELS, KIND_LABELS, documentTitle } from "@/lib/health";
 import type { TimelineItem } from "@/lib/health";
+import { PersonSwitcher, firstName, useFamily, usePerson, whose, withPerson } from "@/lib/family";
 import { useDiscardConfirm, useLeaveGuard } from "@/lib/leave-guard";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
-import type { BloodGroup, DocumentType, HealthEntry, HealthEntryKind, MedicalDocument, MedicalHistory } from "@/lib/types";
+import type {
+  BloodGroup,
+  DocumentType,
+  HealthEntry,
+  HealthEntryKind,
+  MedicalDocument,
+  MedicalHistory,
+  PatientProfile,
+} from "@/lib/types";
 
 const KINDS: HealthEntryKind[] = ["allergy", "condition", "medication", "diagnosis", "surgery", "note"];
 type Tab = "overview" | "timeline" | "documents";
@@ -58,7 +67,7 @@ function PrivacyButton({ isPrivate, onToggle }: { isPrivate: boolean; onToggle: 
   );
 }
 
-function ProfileCard({ history, onSaved }: { history: MedicalHistory; onSaved: () => void }) {
+function ProfileCard({ history, personId, onSaved }: { history: MedicalHistory; personId: number | null; onSaved: () => void }) {
   const p = history.profile;
   const [form, setForm] = useState({
     blood_group: (p?.blood_group ?? "") as BloodGroup | "",
@@ -76,7 +85,7 @@ function ProfileCard({ history, onSaved }: { history: MedicalHistory; onSaved: (
     setSaving(true);
     setMessage(null);
     try {
-      await api("/patients/me/medical-profile", {
+      await api(withPerson("/patients/me/medical-profile", personId), {
         method: "PUT",
         body: {
           blood_group: form.blood_group || null,
@@ -161,10 +170,12 @@ function ProfileCard({ history, onSaved }: { history: MedicalHistory; onSaved: (
 
 function DocumentEditDialog({
   document: d,
+  personId,
   onClose,
   onSaved,
 }: {
   document: MedicalDocument;
+  personId: number | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -187,7 +198,7 @@ function DocumentEditDialog({
     setSaving(true);
     setError(null);
     try {
-      await api(`/patients/me/documents/${d.id}`, { method: "PATCH", body: { ...form } });
+      await api(withPerson(`/patients/me/documents/${d.id}`, personId), { method: "PATCH", body: { ...form } });
       onSaved();
     } catch (err) {
       setError(messageOf(err));
@@ -292,6 +303,29 @@ type Dialog =
   | { type: "stop-medication"; entry: HealthEntry };
 
 function HealthRecord() {
+  const { family, error } = useFamily();
+  const { person, personId, setPerson } = usePerson(family);
+  if (error && !family) {
+    return (
+      <Container className="py-16">
+        <Alert tone="error">{error}</Alert>
+      </Container>
+    );
+  }
+  if (!person) return <PageLoading />;
+  // Keyed by person: switching shows a fresh record (no state carried over from the last one).
+  return (
+    <PersonRecord
+      key={person.id}
+      person={person}
+      personId={personId}
+      switcher={<PersonSwitcher family={family} person={person} onChange={setPerson} />}
+    />
+  );
+}
+
+function PersonRecord({ person, personId, switcher }: { person: PatientProfile; personId: number | null; switcher: ReactNode }) {
+  const P = useCallback((path: string) => withPerson(path, personId), [personId]);
   const params = useSearchParams();
   const requested = params.get("tab");
   const [tab, setTab] = useState<Tab>(requested === "timeline" || requested === "documents" ? requested : "overview");
@@ -304,13 +338,13 @@ function HealthRecord() {
 
   useEffect(() => {
     let cancelled = false;
-    api<MedicalHistory>("/patients/me/history")
+    api<MedicalHistory>(P("/patients/me/history"))
       .then((data) => !cancelled && setHistory({ data }))
       .catch((e) => !cancelled && setHistory((prev) => (prev?.data ? prev : { error: messageOf(e) })));
     return () => {
       cancelled = true;
     };
-  }, [version, liveTick]);
+  }, [version, liveTick, P]);
 
   const data = history?.data;
   const close = () => setDialog(null);
@@ -332,7 +366,7 @@ function HealthRecord() {
       <>
         <PrivacyButton
           isPrivate={e.is_private}
-          onToggle={() => setPrivate(`/patients/me/health-entries/${e.id}`, !e.is_private, e.title)}
+          onToggle={() => setPrivate(P(`/patients/me/health-entries/${e.id}`), !e.is_private, e.title)}
         />
         {!doctors && (
           <>
@@ -358,7 +392,7 @@ function HealthRecord() {
       <>
         <PrivacyButton
           isPrivate={d.is_private}
-          onToggle={() => setPrivate(`/patients/me/documents/${d.id}`, !d.is_private, documentTitle(d))}
+          onToggle={() => setPrivate(P(`/patients/me/documents/${d.id}`), !d.is_private, documentTitle(d))}
         />
         {d.source === "patient" && (
           <>
@@ -382,7 +416,7 @@ function HealthRecord() {
       return (
         <PrivacyButton
           isPrivate={item.isPrivate}
-          onToggle={() => setPrivate(`/patients/me/health-entries/${item.entry!.id}`, !item.isPrivate, item.entry!.title)}
+          onToggle={() => setPrivate(P(`/patients/me/health-entries/${item.entry!.id}`), !item.isPrivate, item.entry!.title)}
         />
       );
     if (item.document)
@@ -390,7 +424,7 @@ function HealthRecord() {
         <PrivacyButton
           isPrivate={item.isPrivate}
           onToggle={() =>
-            setPrivate(`/patients/me/documents/${item.document!.id}`, !item.isPrivate, documentTitle(item.document!))
+            setPrivate(P(`/patients/me/documents/${item.document!.id}`), !item.isPrivate, documentTitle(item.document!))
           }
         />
       );
@@ -399,7 +433,7 @@ function HealthRecord() {
         <PrivacyButton
           isPrivate={item.isPrivate}
           onToggle={() =>
-            setPrivate(`/patients/me/consultations/${item.consultation!.id}`, !item.isPrivate, "this consultation record")
+            setPrivate(P(`/patients/me/consultations/${item.consultation!.id}`), !item.isPrivate, "this consultation record")
           }
         />
       );
@@ -417,14 +451,20 @@ function HealthRecord() {
   return (
     <Container className="py-10">
       <PageHeader
-        title="My health record"
-        subtitle="Only you can change it. When you book, it's shared with that doctor — except anything you keep private."
+        title={person.is_account_holder ? "My health record" : `${firstName(person.full_name)}'s health record`}
+        subtitle={
+          person.is_account_holder
+            ? "Only you can change it. When you book, it's shared with that doctor — except anything you keep private."
+            : `Only you can change it. When you book for ${firstName(person.full_name)}, it's shared with that doctor — except anything you keep private.`
+        }
         actions={
           <Button onClick={() => setDialog({ type: "upload" })} disabled={!data}>
             Upload document
           </Button>
         }
       />
+
+      {switcher}
 
       <div className="mt-6 flex gap-2 overflow-x-auto border-b border-slate-200" role="tablist">
         {(["overview", "timeline", "documents"] as const).map((t) => (
@@ -445,13 +485,13 @@ function HealthRecord() {
       </div>
 
       <div className="mt-6">
-        {!history && <p className="text-slate-500">Loading your health record…</p>}
+        {!history && <p className="text-slate-500">Loading {whose(person)} health record…</p>}
         {history?.error && <Alert tone="error">{history.error}</Alert>}
 
         {data && tab === "overview" && (
           <div className="space-y-6">
             <QuickGlance history={data} />
-            <ProfileCard history={data} onSaved={reload} />
+            <ProfileCard history={data} personId={personId} onSaved={reload} />
             {KINDS.map((kind) => {
               const list = data.entries.filter((e) => e.kind === kind);
               return (
@@ -491,7 +531,7 @@ function HealthRecord() {
                         <PrivacyButton
                           isPrivate={c.is_private}
                           onToggle={() =>
-                            setPrivate(`/patients/me/consultations/${c.id}`, !c.is_private, "this consultation record")
+                            setPrivate(P(`/patients/me/consultations/${c.id}`), !c.is_private, "this consultation record")
                           }
                         />
                       }
@@ -526,17 +566,19 @@ function HealthRecord() {
       </div>
 
       {dialog?.type === "entry" && (
-        <EntryDialog kind={dialog.kind} entry={dialog.entry} onClose={close} onSaved={doneAndReload} />
+        <EntryDialog kind={dialog.kind} entry={dialog.entry} personId={personId} onClose={close} onSaved={doneAndReload} />
       )}
-      {dialog?.type === "upload" && <UploadDialog addTo={dialog.addTo} onClose={close} onDone={doneAndReload} />}
+      {dialog?.type === "upload" && (
+        <UploadDialog addTo={dialog.addTo} personId={personId} onClose={close} onDone={doneAndReload} />
+      )}
       {dialog?.type === "edit-document" && (
-        <DocumentEditDialog document={dialog.document} onClose={close} onSaved={doneAndReload} />
+        <DocumentEditDialog document={dialog.document} personId={personId} onClose={close} onSaved={doneAndReload} />
       )}
       {dialog?.type === "view" && (
         <FileViewer
           document={dialog.document}
           startFileId={dialog.fileId}
-          urls={patientFileUrls(dialog.document.id)}
+          urls={patientFileUrls(dialog.document.id, personId)}
           onClose={close}
         />
       )}
@@ -547,7 +589,7 @@ function HealthRecord() {
           busyLabel="Deleting…"
           tone="danger"
           onConfirm={async () => {
-            await api(`/patients/me/health-entries/${dialog.entry.id}`, { method: "DELETE" });
+            await api(P(`/patients/me/health-entries/${dialog.entry.id}`), { method: "DELETE" });
             doneAndReload();
           }}
           onClose={close}
@@ -565,7 +607,7 @@ function HealthRecord() {
           busyLabel="Deleting…"
           tone="danger"
           onConfirm={async () => {
-            await api(`/patients/me/documents/${dialog.document.id}`, { method: "DELETE" });
+            await api(P(`/patients/me/documents/${dialog.document.id}`), { method: "DELETE" });
             doneAndReload();
           }}
           onClose={close}
@@ -600,7 +642,7 @@ function HealthRecord() {
           confirmLabel="Yes, I've stopped it"
           busyLabel="Saving…"
           onConfirm={async () => {
-            await api(`/patients/me/health-entries/${dialog.entry.id}`, {
+            await api(P(`/patients/me/health-entries/${dialog.entry.id}`), {
               method: "PATCH",
               body: { status: "stopped", end_date: clinicToday() },
             });

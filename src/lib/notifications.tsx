@@ -182,9 +182,12 @@ export function notificationHref(n: AppNotification, role: Role): string {
     return `/appointments/${a.id}/call`;
   }
   if (n.type === "history_updated") return `/doctor/appointments/${a.id}`;
-  if (n.type === "consultation_added") return "/patient/history?tab=timeline";
-  if (n.type === "prescription_issued" || n.type === "prescription_updated") return `/patient/prescriptions?appointment=${a.id}`;
-  if (n.type === "prescription_cancelled") return "/patient/prescriptions";
+  // A family member's record opens with ?person= (the holder's own works the same way).
+  const person = a.patient_id ? `&person=${a.patient_id}` : "";
+  if (n.type === "consultation_added") return `/patient/history?tab=timeline${person}`;
+  if (n.type === "prescription_issued" || n.type === "prescription_updated")
+    return `/patient/prescriptions?appointment=${a.id}${person}`;
+  if (n.type === "prescription_cancelled") return a.patient_id ? `/patient/prescriptions?person=${a.patient_id}` : "/patient/prescriptions";
   if (n.type === "review_received") return "/doctor/reviews";
   if (n.type.startsWith("doctor_")) return "/doctor"; // verified, rejected, suspended, reinstated
   if (n.type === "follow_up_recommended" || n.type === "follow_up_due") return `/patient/follow-ups/${a.id}`;

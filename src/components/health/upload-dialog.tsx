@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { ApiError, api, messageOf } from "@/lib/api";
+import { withPerson } from "@/lib/family";
 import { clinicToday } from "@/lib/format";
 import { DOCUMENT_LABELS, documentTitle } from "@/lib/health";
 import { useDiscardConfirm } from "@/lib/leave-guard";
@@ -20,7 +21,18 @@ type Progress = { done: number; total: number; failed: { name: string; error: st
 /** Upload a new record (or, with `addTo`, more files to an existing one). Several files can
  * be picked at once, or a whole folder — e.g. a hospital CD with a CT study's images. They
  * go up one at a time: the first creates the record, the rest join it. */
-export function UploadDialog({ addTo, onClose, onDone }: { addTo?: MedicalDocument; onClose: () => void; onDone: () => void }) {
+export function UploadDialog({
+  addTo,
+  personId = null,
+  onClose,
+  onDone,
+}: {
+  addTo?: MedicalDocument;
+  /** Whose record: a family member's profile id, or null for the account holder. */
+  personId?: number | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
   const [type, setType] = useState<DocumentType>("lab_report");
@@ -84,10 +96,10 @@ export function UploadDialog({ addTo, onClose, onDone }: { addTo?: MedicalDocume
           if (provider.trim()) form.append("provider_name", provider.trim());
           if (description.trim()) form.append("description", description.trim());
           form.append("is_private", String(isPrivate));
-          const created = await api<MedicalDocument>("/patients/me/documents", { method: "POST", body: form });
+          const created = await api<MedicalDocument>(withPerson("/patients/me/documents", personId), { method: "POST", body: form });
           documentId = created.id;
         } else {
-          await api<MedicalDocument>(`/patients/me/documents/${documentId}/files`, { method: "POST", body: form });
+          await api<MedicalDocument>(withPerson(`/patients/me/documents/${documentId}/files`, personId), { method: "POST", body: form });
         }
       } catch (err) {
         state.failed.push({ name: file.name, error: messageOf(err) });

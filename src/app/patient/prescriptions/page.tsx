@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { RxSummary } from "@/components/prescription/issued-view";
 import { PdfViewer } from "@/components/prescription/pdf-viewer";
@@ -11,7 +12,8 @@ import { Alert, Button, Card, Container, EmptyState, PageHeader, PageLoading } f
 import { api, messageOf } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
-import type { Prescription, PrescriptionSummary } from "@/lib/types";
+import { PersonSwitcher, firstName, useFamily, usePerson, whose, withPerson } from "@/lib/family";
+import type { PatientAppointment, PatientProfile, Prescription, PrescriptionSummary } from "@/lib/types";
 
 function PrescriptionCard({ rx, onView }: { rx: PrescriptionSummary; onView: () => void }) {
   const [details, setDetails] = useState<Prescription | null>(null);
@@ -65,8 +67,56 @@ function PrescriptionCard({ rx, onView }: { rx: PrescriptionSummary; onView: () 
 }
 
 function Prescriptions() {
-  // ?appointment=<id>: opened from a notification or an appointment — show that one's PDF.
-  const wanted = Number(useSearchParams().get("appointment")) || null;
+  // ?appointment=<id>: opened from a notification or an appointment — show that one's PDF
+  // (switching to the family member it's for, when it's someone else's).
+  const params = useSearchParams();
+  const wanted = Number(params.get("appointment")) || null;
+  const { family, error: familyError } = useFamily();
+  const { person, personId, setPerson } = usePerson(family);
+  const [resolved, setResolved] = useState(!wanted || params.has("person"));
+  useEffect(() => {
+    if (resolved || !family) return;
+    let cancelled = false;
+    api<PatientAppointment[]>("/appointments/me")
+      .then((all) => {
+        if (cancelled) return;
+        const owner = all.find((a) => a.id === wanted)?.patient;
+        if (owner && !owner.is_account_holder) setPerson(owner.id);
+        setResolved(true);
+      })
+      .catch(() => !cancelled && setResolved(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [resolved, family, wanted, setPerson]);
+  return familyError && !family ? (
+    <Container className="py-16">
+      <Alert tone="error">{familyError}</Alert>
+    </Container>
+  ) : person && resolved ? (
+    <PersonPrescriptions
+      key={person.id}
+      wanted={wanted}
+      person={person}
+      personId={personId}
+      switcher={<PersonSwitcher family={family} person={person} onChange={setPerson} label="Whose prescriptions" />}
+    />
+  ) : (
+    <PageLoading />
+  );
+}
+
+function PersonPrescriptions({
+  wanted,
+  person,
+  personId,
+  switcher,
+}: {
+  wanted: number | null;
+  person: PatientProfile;
+  personId: number | null;
+  switcher: ReactNode;
+}) {
   const [list, setList] = useState<PrescriptionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<PrescriptionSummary | null>(null);
@@ -75,7 +125,7 @@ function Prescriptions() {
 
   useEffect(() => {
     let cancelled = false;
-    api<PrescriptionSummary[]>("/prescriptions/mine")
+    api<PrescriptionSummary[]>(withPerson("/prescriptions/mine", personId))
       .then((data) => {
         if (cancelled) return;
         setList(data);
@@ -85,7 +135,7 @@ function Prescriptions() {
     return () => {
       cancelled = true;
     };
-  }, [liveTick]);
+  }, [liveTick, personId]);
 
   const target = wanted && list && !openedWanted ? list.find((r) => r.appointment_id === wanted) : undefined;
   useEffect(() => {
@@ -109,17 +159,18 @@ function Prescriptions() {
   return (
     <Container className="py-10">
       <PageHeader
-        title="Prescriptions"
-        subtitle="Prescriptions your doctors have issued. Show them at a pharmacy or lab — on your phone or printed."
+        title={person.is_account_holder ? "Prescriptions" : `${firstName(person.full_name)}'s prescriptions`}
+        subtitle={`Prescriptions ${person.is_account_holder ? "your" : `${firstName(person.full_name)}'s`} doctors have issued. Show them at a pharmacy or lab — on your phone or printed.`}
       />
+      {switcher}
       <div className="mt-6 space-y-3">
         {wanted && list.length > 0 && !list.some((r) => r.appointment_id === wanted) && (
           <Alert tone="info">That appointment has no current prescription (it may have been cancelled).</Alert>
         )}
         {list.length === 0 ? (
           <EmptyState title="No prescriptions yet">
-            When a doctor issues a prescription after your consultation, it appears here and in your{" "}
-            <Link href="/patient/history" className="font-semibold text-brand-700 hover:underline">
+            When a doctor issues a prescription after {whose(person)} consultation, it appears here and in {whose(person)}{" "}
+            <Link href={withPerson("/patient/history", personId)} className="font-semibold text-brand-700 hover:underline">
               health record
             </Link>
             .

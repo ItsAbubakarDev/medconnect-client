@@ -48,15 +48,20 @@ function BookFollowUp({ visitId }: { visitId: number }) {
     };
   }, [visitId, version]);
 
+  // The record of the person the follow-up is for (a family member's, maybe): the visit's
+  // patient, whose profile id the follow-up carries.
+  const followUpPatient = state?.data?.follow_up.patient_id ?? null;
   useEffect(() => {
+    if (followUpPatient === null) return;
     let cancelled = false;
-    api<MedicalHistory>("/patients/me/history")
+    api<MedicalHistory>(`/patients/me/history?person=${followUpPatient}`)
+      .catch(() => api<MedicalHistory>("/patients/me/history"))
       .then((h) => !cancelled && setHistory(h))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [followUpPatient]);
 
   if (!state) return <PageLoading />;
   if (state.error || !state.data) {

@@ -44,6 +44,8 @@ export interface Appointment {
 }
 
 export interface PatientAppointment extends Appointment {
+  /** Whose appointment: the account holder's own, or a family member's. */
+  patient: PersonRef | null;
   sharing: SharingSummary | null;
   review: OwnReview | null;
   /** For a completed visit: until when it can be reviewed (and the review edited). */
@@ -52,7 +54,8 @@ export interface PatientAppointment extends Appointment {
 }
 
 export interface DoctorAppointment extends Appointment {
-  patient: { id: number; full_name: string | null };
+  /** booked_by: a family member's appointment, booked by the account holder ("Ayesha Khan (parent)"). */
+  patient: { id: number; full_name: string | null; booked_by: string | null };
   /** Whether the patient's shared history can be opened from this appointment right now. */
   history_access: AccessState | null;
   has_consultation: boolean;
@@ -122,6 +125,32 @@ export interface PatientProfile {
   date_of_birth: string | null;
   phone: string | null;
   emergency_contact: string | null;
+  /** The account holder's own profile, or a family member they manage. */
+  is_account_holder: boolean;
+  relation: Relation;
+  archived_at: string | null; // a removed family member whose records are kept
+}
+
+/** Who a family member is to the account holder ("self" is the account holder). */
+export type Relation = "self" | "child" | "parent" | "spouse" | "sibling" | "other";
+
+/** One of the account's people (who an appointment, follow-up or prescription is for). */
+export interface PersonRef {
+  id: number;
+  full_name: string | null;
+  relation: Relation;
+  is_account_holder: boolean;
+}
+
+export interface Family {
+  people: PatientProfile[]; // the account holder first, then family members
+  archived: PatientProfile[]; // removed members whose records are kept (they can be restored)
+  max_family_members: number;
+}
+
+export interface FamilyMemberRemoved {
+  outcome: "deleted" | "archived";
+  member: PatientProfile;
 }
 
 export interface Availability {
@@ -246,7 +275,8 @@ export interface AppNotification {
   created_at: string; // ISO timestamp
   read_at: string | null;
   /** The appointment as it is now (live status), not when the notification was written. */
-  appointment: { id: number; status: AppointmentStatus; date: string; start_time: string; end_time: string } | null;
+  /** patient_id: whose appointment (the account holder's or a family member's profile). */
+  appointment: { id: number; status: AppointmentStatus; date: string; start_time: string; end_time: string; patient_id?: number | null } | null;
 }
 
 export interface NotificationState {
@@ -414,6 +444,7 @@ export interface PatientSummary {
   full_name: string | null;
   gender: string | null;
   date_of_birth: string | null;
+  booked_by?: string | null; // a family member, booked by the account holder: "Ayesha Khan (parent)"
 }
 
 export interface AppointmentSummary {
@@ -561,6 +592,8 @@ export interface AssistantStatus {
   available: boolean;
   /** The patient let the assistant read their health record (never the private items). */
   history_access: boolean;
+  /** The same for each family member on the account (allowed separately). */
+  family_history_access?: { person_id: number; full_name: string | null; history_access: boolean }[];
   /** Agreed to voice mode's notice (speech goes to the browser's speech service). */
   voice_consent: boolean;
   daily_limit: number;
@@ -590,7 +623,7 @@ export interface AssistantDoctorCard {
 
 export type AssistantCard =
   | { type: "emergency" }
-  | { type: "history_access" }
+  | { type: "history_access"; person_id?: number; person_name?: string | null } // person_name: a family member
   | { type: "doctors"; items: AssistantDoctorCard[] }
   | {
       type: "times";
@@ -739,6 +772,8 @@ export interface RxPatientHeader {
   blood_group: string | null;
   allergies: { name: string; severity: string | null; reaction: string | null }[];
   history_shared: boolean;
+  booked_by?: string | null; // a family member's visit: "Ayesha Khan (parent)"
+  guardian?: string | null; // a child's parent/guardian (printed on the prescription)
 }
 
 export interface PrescriptionWorkspace {

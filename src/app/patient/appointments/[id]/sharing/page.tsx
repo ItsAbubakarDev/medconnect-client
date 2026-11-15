@@ -10,6 +10,7 @@ import { RequireRole } from "@/components/require-role";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, Button, Card, Container, EmptyState, PageHeader, PageLoading } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
+import { ForBadge, whose, withPerson } from "@/lib/family";
 import { formatDate, formatTime } from "@/lib/format";
 import { refKey } from "@/lib/health";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -19,11 +20,11 @@ import { useNow } from "@/lib/use-now";
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((k) => b.has(k));
 
-function accessText(s: Sharing, doctor: string): { tone: "success" | "info" | "warning"; text: string } {
+function accessText(s: Sharing, doctor: string, your: string): { tone: "success" | "info" | "warning"; text: string } {
   if (s.status === "revoked" && s.ended_reason === "cancelled")
     return { tone: "warning", text: "This appointment was cancelled, so nothing is shared any more." };
   if (s.status === "revoked")
-    return { tone: "warning", text: `You stopped sharing. ${doctor} can't see your medical history through this appointment.` };
+    return { tone: "warning", text: `You stopped sharing. ${doctor} can't see ${your} medical history through this appointment.` };
   if (s.access.reason === "appointment_expired")
     return { tone: "warning", text: "This appointment expired, so nothing is shared any more." };
   if (s.access.reason === "pending")
@@ -39,11 +40,11 @@ function accessText(s: Sharing, doctor: string): { tone: "success" | "info" | "w
   };
 }
 
-function LogRow({ entry: e, doctor }: { entry: AccessLogEntry; doctor: string }) {
+function LogRow({ entry: e, doctor, your }: { entry: AccessLogEntry; doctor: string; your: string }) {
   const now = useNow();
   const what =
     e.action === "viewed_history"
-      ? "viewed your medical history"
+      ? `viewed ${your} medical history`
       : e.action === "downloaded_document"
         ? `downloaded “${e.document_title ?? "a document"}”`
         : `opened “${e.document_title ?? "a document"}”`;
@@ -79,13 +80,15 @@ function ManageSharing() {
     let cancelled = false;
     (async () => {
       try {
-        const [sharing, appointments, history] = await Promise.all([
+        const [sharing, appointments] = await Promise.all([
           api<Sharing>(`/appointments/${id}/sharing`),
           api<PatientAppointment[]>("/appointments/me"),
-          api<MedicalHistory>("/patients/me/history"),
         ]);
         const appointment = appointments.find((a) => String(a.id) === id);
         if (!appointment) throw new Error("Appointment not found");
+        // The record of the person the appointment is for (a family member's, maybe).
+        const forId = appointment.patient && !appointment.patient.is_account_holder ? appointment.patient.id : null;
+        const history = await api<MedicalHistory>(withPerson("/patients/me/history", forId));
         const doctor = await api<DoctorPublic>(`/doctors/${appointment.doctor_id}`, { auth: false }).catch(() => null);
         if (cancelled) return;
         setState({ sharing, appointment, doctor, history });
@@ -131,7 +134,8 @@ function ManageSharing() {
 
   const { sharing, appointment: a, doctor, history } = state;
   const doctorName = doctor?.full_name ?? "Your doctor";
-  const status = accessText(sharing, doctorName);
+  const your = whose(a.patient);
+  const status = accessText(sharing, doctorName, your);
   const cancelled = sharing.ended_reason === "cancelled";
   const editable = !cancelled && sharing.access.reason !== "expired" && sharing.access.reason !== "appointment_expired";
   const changed = !sameSet(excluded, new Set(sharing.excluded.map(refKey)));
@@ -146,7 +150,8 @@ function ManageSharing() {
           title="Medical history sharing"
           subtitle={
             <span className="inline-flex flex-wrap items-center gap-2">
-              {doctorName} · {formatDate(a.slot.date)} at {formatTime(a.slot.start_time)} <StatusBadge status={a.status} />
+              {doctorName} · {formatDate(a.slot.date)} at {formatTime(a.slot.start_time)} <StatusBadge status={a.status} />{" "}
+              <ForBadge person={a.patient} />
             </span>
           }
         />
@@ -160,7 +165,7 @@ function ManageSharing() {
             <div>
               <h2 className="text-lg font-semibold text-ink">What {doctorName} sees</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Everything in your health record that isn&apos;t private, minus what you untick here. It stays up to date: a
+                Everything in {your} health record that isn&apos;t private, minus what you untick here. It stays up to date: a
                 report you add before the visit is shared too.
               </p>
             </div>
@@ -218,7 +223,7 @@ function ManageSharing() {
         <Card>
           <h2 className="text-lg font-semibold text-ink">Access log</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Every time {doctorName} looked at your history or opened a document through this appointment.
+            Every time {doctorName} looked at {your} history or opened a document through this appointment.
           </p>
           {sharing.log.length === 0 ? (
             <div className="mt-4">
@@ -227,7 +232,7 @@ function ManageSharing() {
           ) : (
             <ul className="mt-2 divide-y divide-slate-100">
               {sharing.log.map((e, i) => (
-                <LogRow key={i} entry={e} doctor={doctorName} />
+                <LogRow key={i} entry={e} doctor={doctorName} your={your} />
               ))}
             </ul>
           )}
@@ -236,12 +241,12 @@ function ManageSharing() {
 
       {confirmStop && (
         <ConfirmDialog
-          title="Stop sharing your medical history?"
+          title={`Stop sharing ${your} medical history?`}
           confirmLabel="Stop sharing"
           busyLabel="Stopping…"
           tone="danger"
           onConfirm={async () => {
-            await update({ active: false }, `${doctorName} can no longer see your medical history through this appointment.`);
+            await update({ active: false }, `${doctorName} can no longer see ${your} medical history through this appointment.`);
             setConfirmStop(false);
           }}
           onClose={() => setConfirmStop(false)}

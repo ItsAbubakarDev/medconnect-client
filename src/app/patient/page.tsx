@@ -16,6 +16,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Alert, Button, ButtonLink, Card, Container, EmptyState, PageHeader, PageLoading } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { ForBadge, personName, useFamily, whose, withPerson } from "@/lib/family";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
 import { formatDate, formatTime, hasStarted } from "@/lib/format";
 import { timeAgo } from "@/lib/notifications";
@@ -32,11 +33,13 @@ function SharingLine({ appointment: a, doctorName }: { appointment: PatientAppoi
   if (!s || a.status === "cancelled" || a.status === "expired") return null;
   const access = s.access;
   let text: string;
-  if (s.status === "revoked") text = "You stopped sharing your medical history for this appointment.";
-  else if (access.reason === "pending") text = `Your medical history will be shared with ${doctorName} once they accept.`;
-  else if (access.reason === "expired") text = "The follow-up period has ended; your history is no longer shared.";
+  const your = whose(a.patient);
+  const Your = whose(a.patient, true);
+  if (s.status === "revoked") text = `You stopped sharing ${your} medical history for this appointment.`;
+  else if (access.reason === "pending") text = `${Your} medical history will be shared with ${doctorName} once they accept.`;
+  else if (access.reason === "expired") text = `The follow-up period has ended; ${your} history is no longer shared.`;
   else
-    text = `Your medical history is shared with ${doctorName} until ${formatDate(access.ends_on)}${s.excluded_count ? ` (${s.excluded_count} item${s.excluded_count > 1 ? "s" : ""} left out)` : ""}.`;
+    text = `${Your} medical history is shared with ${doctorName} until ${formatDate(access.ends_on)}${s.excluded_count ? ` (${s.excluded_count} item${s.excluded_count > 1 ? "s" : ""} left out)` : ""}.`;
   const viewed =
     s.doctor_views > 0 && s.last_viewed_at && now !== null
       ? ` Viewed ${s.doctor_views} time${s.doctor_views > 1 ? "s" : ""}, last ${timeAgo(s.last_viewed_at, now)}.`
@@ -135,6 +138,7 @@ function AppointmentItem({
               {doctor === undefined ? "Loading doctor…" : (doctor?.full_name ?? "Doctor")}
             </Link>
             <StatusBadge status={appointment.status} />
+            <ForBadge person={appointment.patient} />
           </div>
           {doctor?.specialty && <p className="text-sm font-medium text-brand-700">{doctor.specialty}</p>}
           <p className="mt-2 text-slate-700">
@@ -143,7 +147,7 @@ function AppointmentItem({
           </p>
           {appointment.follow_up && (
             <p className="mt-1 text-sm font-medium text-violet-800">
-              Follow-up of your {formatDate(appointment.follow_up.original_visit_date)} visit ·{" "}
+              Follow-up of {whose(appointment.patient)} {formatDate(appointment.follow_up.original_visit_date)} visit ·{" "}
               {TYPE_LABELS[appointment.follow_up.consultation_type]} · {appointment.follow_up.fee_label}
             </p>
           )}
@@ -238,7 +242,7 @@ function AppointmentItem({
           onClose={() => setConfirming(null)}
         >
           <p>
-            Your appointment with <span className="font-semibold text-ink">{doctorName}</span> stays on{" "}
+            {whose(appointment.patient, true)} appointment with <span className="font-semibold text-ink">{doctorName}</span> stays on{" "}
             <span className="font-semibold text-ink">{when}</span>, and {requestedWhen} is released for others to book.
           </p>
         </ConfirmDialog>
@@ -255,7 +259,7 @@ function AppointmentItem({
           onClose={() => setConfirming(null)}
         >
           <p>
-            Your appointment with <span className="font-semibold text-ink">{doctorName}</span> on{" "}
+            {whose(appointment.patient, true)} appointment with <span className="font-semibold text-ink">{doctorName}</span> on{" "}
             <span className="font-semibold text-ink">{when}</span> will be cancelled and the doctor will be told.
           </p>
           <p>This can&apos;t be undone — to see them, you&apos;d need to book again (the time may be taken by then).</p>
@@ -279,6 +283,9 @@ function PatientDashboard() {
   const [doctors, setDoctors] = useState<Record<number, DoctorPublic | null>>({});
   const [followUps, setFollowUps] = useState<FollowUp[] | null>(null);
   const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
+  const { family } = useFamily();
+  // Whose appointments to show: everyone's (the default) or one person's.
+  const [only, setOnly] = useState<number | null>(null);
   // Refetch every 10s (and on returning to the tab), so a doctor accepting, cancelling or
   // completing shows up without a reload.
   const liveTick = useLiveRefresh(10_000);
@@ -308,16 +315,26 @@ function PatientDashboard() {
   // Which visits have a prescription (for each card's "Prescription" button).
   const [prescribed, setPrescribed] = useState<Set<number>>(new Set());
   useEffect(() => {
+    if (!family) return;
     let cancelled = false;
-    api<PrescriptionSummary[]>("/prescriptions/mine")
-      .then((data) => !cancelled && setPrescribed(new Set(data.map((p) => p.appointment_id))))
-      .catch(() => {});
+    // Prescriptions are listed per person: one request for each of the family.
+    Promise.all(
+      family.people.map((p) =>
+        api<PrescriptionSummary[]>(withPerson("/prescriptions/mine", p.is_account_holder ? null : p.id)).catch(
+          () => [] as PrescriptionSummary[],
+        ),
+      ),
+    ).then((lists) => !cancelled && setPrescribed(new Set(lists.flat().map((p) => p.appointment_id))));
     return () => {
       cancelled = true;
     };
-  }, [version, liveTick]);
+  }, [version, liveTick, family]);
 
-  const list = appointments?.data;
+  const everyone = appointments?.data;
+  const list = useMemo(
+    () => (everyone && only !== null ? everyone.filter((a) => a.patient_id === only) : everyone),
+    [everyone, only],
+  );
 
   // The patient's appointment list only carries doctor_id; look each doctor up once.
   useEffect(() => {
@@ -397,7 +414,34 @@ function PatientDashboard() {
 
       {followUps && followUps.length > 0 && (
         <div className="mt-6">
-          <FollowUpsCard followUps={followUps} onChanged={() => setVersion((v) => v + 1)} />
+          <FollowUpsCard
+            followUps={followUps}
+            holderPatientId={family?.people[0]?.id}
+            onChanged={() => setVersion((v) => v + 1)}
+          />
+        </div>
+      )}
+
+      {family && family.people.length > 1 && (
+        <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label="Whose appointments">
+          <span className="mr-1 text-sm font-medium text-slate-600">Show:</span>
+          {[{ id: null as number | null, label: "Everyone" }, ...family.people.map((p) => ({ id: p.id as number | null, label: personName(p) }))].map(
+            (o) => (
+              <button
+                key={o.id ?? "all"}
+                type="button"
+                aria-pressed={only === o.id}
+                onClick={() => setOnly(o.id)}
+                className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+                  only === o.id
+                    ? "border-brand-700 bg-brand-700 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-brand-600 hover:text-brand-800"
+                }`}
+              >
+                {o.label}
+              </button>
+            ),
+          )}
         </div>
       )}
 

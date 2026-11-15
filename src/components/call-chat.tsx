@@ -13,11 +13,12 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 
 import { api, messageOf } from "@/lib/api";
+import { withPerson } from "@/lib/family";
 import { useAuth } from "@/lib/auth";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 import { formatDate } from "@/lib/format";
 import { documentTitle, formatSize } from "@/lib/health";
-import type { CallDocument, MedicalDocument } from "@/lib/types";
+import type { CallDocument, MedicalDocument, PatientAppointment } from "@/lib/types";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { FileViewer, WORD_TYPE, callFileUrls } from "./health/file-viewer";
@@ -74,14 +75,27 @@ function DocCard({ share, onOpen, mine }: { share: CallDocument; onOpen: () => v
 }
 
 /** Pick a document from the patient's own health record to share in the call. */
-function RecordPicker({ onPick, onClose }: { onPick: (d: MedicalDocument) => void; onClose: () => void }) {
+function RecordPicker({
+  appointmentId,
+  onPick,
+  onClose,
+}: {
+  /** Lists the record of the person this appointment is for (the account holder or a family member). */
+  appointmentId: number;
+  onPick: (d: MedicalDocument) => void;
+  onClose: () => void;
+}) {
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
   const [docs, setDocs] = useState<MedicalDocument[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    api<MedicalDocument[]>("/patients/me/documents")
+    api<PatientAppointment[]>("/appointments/me")
+      .then((all) => {
+        const patient = all.find((a) => a.id === appointmentId)?.patient;
+        return api<MedicalDocument[]>(withPerson("/patients/me/documents", patient && !patient.is_account_holder ? patient.id : null));
+      })
       .then((list) => !cancelled && setDocs(list))
       .catch((e) => !cancelled && setError(messageOf(e)));
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -90,7 +104,7 @@ function RecordPicker({ onPick, onClose }: { onPick: (d: MedicalDocument) => voi
       cancelled = true;
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, appointmentId]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
       <div
@@ -380,6 +394,7 @@ export function CallChat({ appointmentId, style }: { appointmentId: number; styl
 
       {picking && (
         <RecordPicker
+          appointmentId={appointmentId}
           onClose={() => setPicking(false)}
           onPick={(doc) => {
             setPicking(false);

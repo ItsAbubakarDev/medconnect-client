@@ -101,6 +101,9 @@ function AppointmentRow({
             </p>
             <StatusBadge status={status} />
           </div>
+          {appointment.patient.booked_by && (
+            <p className="text-sm text-slate-600">Booked by {appointment.patient.booked_by}</p>
+          )}
           <p className="mt-1 text-slate-700">
             {formatDate(slot.date)} · {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
           </p>

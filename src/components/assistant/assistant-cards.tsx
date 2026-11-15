@@ -83,17 +83,27 @@ export function TimesCard({
   );
 }
 
-export function HistoryAccessCard({ allowed, onAllow }: { allowed: boolean; onAllow: () => void }) {
+export function HistoryAccessCard({
+  allowed,
+  onAllow,
+  personName = null,
+}: {
+  allowed: boolean;
+  onAllow: () => void;
+  /** A family member's record (null: the account holder's own). */
+  personName?: string | null;
+}) {
+  const whose = personName ? `${personName}'s` : "your";
   if (allowed) {
     return (
       <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-        The assistant can now read your health record. Ask your question again.
+        The assistant can now read {whose} health record. Ask your question again.
       </p>
     );
   }
   return (
     <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900">
-      <p>To answer that, the assistant needs to read your health record (never the items you marked private).</p>
+      <p>To answer that, the assistant needs to read {whose} health record (never the items marked private).</p>
       <Button size="sm" className="mt-2" onClick={onAllow}>
         Allow access…
       </Button>
@@ -108,16 +118,18 @@ const DETAIL = (p: AssistantProposal, key: string) => {
 
 function proposalText(p: AssistantProposal) {
   const doctor = DETAIL(p, "doctor_name") || "the doctor";
+  const forMember = p.details.for_family_member === true ? DETAIL(p, "patient_name") : "";
   if (p.kind === "book") {
     const fee = DETAIL(p, "fee_pkr");
     return {
-      title: "Book this appointment?",
+      title: forMember ? `Book this appointment for ${forMember}?` : "Book this appointment?",
       lines: [
+        forMember ? `Patient: ${forMember}` : "",
         `${doctor}${DETAIL(p, "specialty") ? ` · ${DETAIL(p, "specialty")}` : ""}`,
         `${formatDate(DETAIL(p, "date"))} at ${formatTime(DETAIL(p, "start_time"))}`,
         fee ? `Fee: ${formatFee(fee)}` : "",
         DETAIL(p, "reason_for_visit") ? `Reason: ${DETAIL(p, "reason_for_visit")}` : "",
-        "The doctor accepts or declines the request. Your health record (except private items) is shared with them once they accept; you can change that from My appointments.",
+        `The doctor accepts or declines the request. ${forMember ? `${forMember}'s` : "Your"} health record (except private items) is shared with them once they accept; you can change that from My appointments.`,
       ],
       confirm: "Send booking request",
       tone: "accent" as const,
@@ -126,7 +138,7 @@ function proposalText(p: AssistantProposal) {
   }
   if (p.kind === "cancel") {
     return {
-      title: "Cancel this appointment?",
+      title: forMember ? `Cancel ${forMember}'s appointment?` : "Cancel this appointment?",
       lines: [
         `${doctor} · ${formatDate(DETAIL(p, "date"))} at ${formatTime(DETAIL(p, "start_time"))}`,
         "The doctor is told. This can't be undone; to see them you'd need to book again.",
@@ -138,8 +150,14 @@ function proposalText(p: AssistantProposal) {
   }
   const approval = p.details.needs_doctor_approval === true;
   return {
-    title: approval ? "Ask to move this appointment?" : "Move your request?",
-    lines: [doctor, `From ${DETAIL(p, "from_when")}`, `To ${DETAIL(p, "to_when")}`, DETAIL(p, "how_it_works")],
+    title: approval
+      ? forMember
+        ? `Ask to move ${forMember}'s appointment?`
+        : "Ask to move this appointment?"
+      : forMember
+        ? `Move ${forMember}'s request?`
+        : "Move your request?",
+    lines: [forMember ? `${doctor} · for ${forMember}` : doctor, `From ${DETAIL(p, "from_when")}`, `To ${DETAIL(p, "to_when")}`, DETAIL(p, "how_it_works")],
     confirm: approval ? "Send request" : "Move request",
     tone: "primary" as const,
     done: approval

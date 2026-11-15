@@ -433,6 +433,12 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
         </p>
       </div>
       {patientLine && <p className="text-sm text-slate-700">{patientLine}</p>}
+      {p.booked_by && (
+        <p className="text-sm text-slate-600">
+          Booked by {p.booked_by}
+          {p.guardian && " · printed on the prescription as parent/guardian"}
+        </p>
+      )}
       {!p.history_shared && <p className="mt-1 text-xs text-slate-500">Age, weight and allergies show here while the patient shares their history with this visit.</p>}
       {allergies.length > 0 && (
         <p className="mt-2 rounded-lg bg-red-50 px-3 py-1.5 text-sm font-semibold text-red-800">

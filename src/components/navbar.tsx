@@ -21,6 +21,7 @@ const linksByRole = {
     { href: "/patient", label: "My appointments" },
     { href: "/patient/history", label: "Health record" },
     { href: "/patient/prescriptions", label: "Prescriptions" },
+    { href: "/patient/family", label: "Family" },
     { href: "/patient/profile", label: "Profile" },
   ],
   doctor: [

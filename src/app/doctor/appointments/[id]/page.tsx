@@ -140,6 +140,12 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
             {data && (data.patient.date_of_birth || data.patient.gender) ? " · " : ""}
             {appointment && `Appointment ${formatDate(appointment.date)} at ${formatTime(appointment.start_time)}`}
           </p>
+          {(data?.patient.booked_by ?? own?.patient.booked_by) && (
+            <p className="mt-1 text-sm text-slate-600">
+              Booked by {data?.patient.booked_by ?? own?.patient.booked_by} — they manage this patient&apos;s account and join
+              the call.
+            </p>
+          )}
         </div>
         {appointment && <StatusBadge status={appointment.status} />}
       </div>

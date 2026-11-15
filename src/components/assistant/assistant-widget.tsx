@@ -120,11 +120,12 @@ function Cards({
 }: {
   cards: AssistantCard[];
   proposals: Record<number, AssistantProposal>;
-  historyAccess: boolean;
+  /** Whether record access is allowed: the account holder's (no id) or a family member's. */
+  historyAccess: (personId?: number) => boolean;
   busy: boolean;
   onPick: (text: string) => void;
   onProposal: (p: AssistantProposal) => void;
-  onAllowHistory: () => void;
+  onAllowHistory: (person?: { id: number; name: string | null }) => void;
   onOpenLink: () => void;
 }) {
   if (!cards.length) return null;
@@ -139,7 +140,14 @@ function Cards({
           case "times":
             return <TimesCard key={i} card={card} disabled={busy} onPick={onPick} />;
           case "history_access":
-            return <HistoryAccessCard key={i} allowed={historyAccess} onAllow={onAllowHistory} />;
+            return (
+              <HistoryAccessCard
+                key={i}
+                personName={card.person_name ?? null}
+                allowed={historyAccess(card.person_name ? card.person_id : undefined)}
+                onAllow={() => onAllowHistory(card.person_name && card.person_id ? { id: card.person_id, name: card.person_name } : undefined)}
+              />
+            );
           case "proposal":
             return <ProposalCard key={i} proposal={proposals[card.proposal_id]} onChange={onProposal} />;
           default:
@@ -177,7 +185,10 @@ function AssistantPanel() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<
-    { kind: "allow" } | { kind: "voice" } | { kind: "delete"; id: number; title: string } | null
+    | { kind: "allow"; person?: { id: number; name: string | null } }
+    | { kind: "voice" }
+    | { kind: "delete"; id: number; title: string }
+    | null
   >(null);
   // Voice mode (see voice-session.ts).
   const [voiceState, setVoiceState] = useState<VoiceState>("off");
@@ -423,8 +434,14 @@ function AssistantPanel() {
     inputRef.current?.focus();
   }
 
-  async function setHistoryAccess(allowed: boolean) {
-    setStatus(await api<AssistantStatus>("/assistant/settings", { method: "PUT", body: { history_access: allowed } }));
+  /** The account holder's record, or a family member's (`personId`): each is allowed separately. */
+  async function setHistoryAccess(allowed: boolean, personId?: number) {
+    setStatus(
+      await api<AssistantStatus>("/assistant/settings", {
+        method: "PUT",
+        body: { history_access: allowed, ...(personId ? { person_id: personId } : {}) },
+      }),
+    );
   }
 
   async function setVoiceConsent(agreed: boolean) {
@@ -512,6 +529,24 @@ function AssistantPanel() {
                     </span>
                   </span>
                 </label>
+                {(status.family_history_access ?? []).map((f) => (
+                  <label key={f.person_id} className="mt-3 flex items-start gap-3 border-t border-slate-100 pt-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4"
+                      checked={f.history_access}
+                      onChange={(e) =>
+                        e.target.checked
+                          ? setConfirming({ kind: "allow", person: { id: f.person_id, name: f.full_name } })
+                          : void setHistoryAccess(false, f.person_id).catch((x) => setError(messageOf(x)))
+                      }
+                    />
+                    <span>
+                      <span className="font-semibold text-ink">… and {f.full_name ?? "this family member"}&apos;s record</span>
+                      <span className="block text-xs text-slate-600">Allowed separately for each family member.</span>
+                    </span>
+                  </label>
+                ))}
               </div>
               {status.voice_consent && (
                 <div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm">
@@ -608,11 +643,15 @@ function AssistantPanel() {
                     <Cards
                       cards={m.cards}
                       proposals={proposals}
-                      historyAccess={status.history_access}
+                      historyAccess={(personId) =>
+                        personId
+                          ? (status.family_history_access ?? []).some((f) => f.person_id === personId && f.history_access)
+                          : status.history_access
+                      }
                       busy={busy}
                       onPick={(t) => void send(t)}
                       onProposal={(p) => setProposals((prev) => ({ ...prev, [p.id]: p }))}
-                      onAllowHistory={() => setConfirming({ kind: "allow" })}
+                      onAllowHistory={(person) => setConfirming({ kind: "allow", person })}
                       onOpenLink={closeOnSmallScreens}
                     />
                   </div>
@@ -766,19 +805,19 @@ function AssistantPanel() {
       )}
       {confirming?.kind === "allow" && (
         <ConfirmDialog
-          title="Let the assistant read your health record?"
+          title={`Let the assistant read ${confirming.person ? `${confirming.person.name}'s` : "your"} health record?`}
           confirmLabel="Allow"
           busyLabel="Saving…"
           cancelLabel="Not now"
           onConfirm={async () => {
-            await setHistoryAccess(true);
+            await setHistoryAccess(true, confirming.person?.id);
             setConfirming(null);
           }}
           onClose={() => setConfirming(null)}
         >
           <p>
-            The assistant will be able to read your allergies, conditions, medicines, diagnoses and visit records to answer your
-            questions. Items you marked private are never included.
+            The assistant will be able to read {confirming.person ? `${confirming.person.name}'s` : "your"} allergies, conditions,
+            medicines, diagnoses and visit records to answer your questions. Items marked private are never included.
           </p>
           <p>
             Your questions and the parts of your record needed to answer them are sent to an AI service that doesn&apos;t keep

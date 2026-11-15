@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { api, messageOf } from "@/lib/api";
+import { withPerson } from "@/lib/family";
 import { clinicToday } from "@/lib/format";
 import { KIND_LABELS } from "@/lib/health";
 import { useDiscardConfirm } from "@/lib/leave-guard";
@@ -65,11 +66,14 @@ function initial(kind: HealthEntryKind, entry?: HealthEntry): Form {
 export function EntryDialog({
   kind,
   entry,
+  personId = null,
   onClose,
   onSaved,
 }: {
   kind: HealthEntryKind;
   entry?: HealthEntry;
+  /** Whose record: a family member's profile id, or null for the account holder. */
+  personId?: number | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -122,8 +126,8 @@ export function EntryDialog({
       Object.assign(body, { status: form.status, end_date: ended ? form.end_date || null : null });
     }
     try {
-      if (entry) await api(`/patients/me/health-entries/${entry.id}`, { method: "PATCH", body });
-      else await api("/patients/me/health-entries", { method: "POST", body: { kind, ...body } });
+      if (entry) await api(withPerson(`/patients/me/health-entries/${entry.id}`, personId), { method: "PATCH", body });
+      else await api(withPerson("/patients/me/health-entries", personId), { method: "POST", body: { kind, ...body } });
       onSaved();
     } catch (err) {
       setError(messageOf(err));

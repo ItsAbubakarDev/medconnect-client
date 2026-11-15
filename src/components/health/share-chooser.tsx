@@ -18,9 +18,12 @@ export function ShareChooser({
   onChange,
   startOpen = false,
   disabled = false,
+  whose = "your",
 }: {
   history: MedicalHistory;
   doctorName: string;
+  /** "your", or a family member's "Ali's": whose record is being shared. */
+  whose?: string;
   excluded: Set<string>;
   onChange: (next: Set<string>) => void;
   startOpen?: boolean;
@@ -45,8 +48,8 @@ export function ShareChooser({
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
         {privateCount > 0
-          ? `Everything in your health record is private, so nothing will be shared with ${doctorName}.`
-          : `Your health record is empty. Anything you add before the visit will be shared with ${doctorName} automatically.`}
+          ? `Everything in ${whose} health record is private, so nothing will be shared with ${doctorName}.`
+          : `${whose.charAt(0).toUpperCase()}${whose.slice(1)} health record is empty. Anything you add before the visit will be shared with ${doctorName} automatically.`}
       </div>
     );
   }

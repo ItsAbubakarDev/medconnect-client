@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
+import { withPerson } from "@/lib/family";
 import { formatDate } from "@/lib/format";
 import { documentLabel, documentTitle, formatSize } from "@/lib/health";
 import type { DocumentFile, MedicalDocument } from "@/lib/types";
@@ -17,9 +18,9 @@ const suffix = (kind: "file" | "preview" | "download") =>
   kind === "preview" ? "/preview" : kind === "download" ? "?download=true" : "";
 
 export const patientFileUrls =
-  (documentId: number): FileUrls =>
+  (documentId: number, personId: number | null = null): FileUrls =>
   (fileId, kind) =>
-    `/patients/me/documents/${documentId}/files/${fileId}${suffix(kind)}`;
+    withPerson(`/patients/me/documents/${documentId}/files/${fileId}${suffix(kind)}`, personId);
 
 /** Through one appointment: every open is checked (and logged) by the server. */
 export const doctorFileUrls =

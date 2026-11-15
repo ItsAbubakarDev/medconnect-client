@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { api } from "@/lib/api";
+import { ForBadge } from "@/lib/family";
 import { formatDate, formatTime } from "@/lib/format";
 import { STATUS_LABELS, STATUS_TONES, TYPE_LABELS, windowLabel } from "@/lib/follow-ups";
 import type { FollowUp } from "@/lib/types";
@@ -58,7 +59,16 @@ export function FollowUpActions({ f, onDismiss }: { f: FollowUp; onDismiss?: () 
 }
 
 /** The patient dashboard's follow-ups: open recommendations first, past ones folded away. */
-export function FollowUpsCard({ followUps, onChanged }: { followUps: FollowUp[]; onChanged: () => void }) {
+export function FollowUpsCard({
+  followUps,
+  holderPatientId,
+  onChanged,
+}: {
+  followUps: FollowUp[];
+  /** The account holder's profile id: follow-ups for anyone else say who they're for. */
+  holderPatientId?: number;
+  onChanged: () => void;
+}) {
   const [dismissing, setDismissing] = useState<FollowUp | null>(null);
   const [showPast, setShowPast] = useState(false);
   const open = followUps.filter((f) => f.status === "recommended");
@@ -79,9 +89,14 @@ export function FollowUpsCard({ followUps, onChanged }: { followUps: FollowUp[];
               className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="font-semibold text-ink">
-                  {f.doctor_name ?? "Your doctor"} recommends a follow-up
-                  {f.doctor_specialty && <span className="font-normal text-slate-600"> · {f.doctor_specialty}</span>}
+                <p className="flex flex-wrap items-center gap-x-2 font-semibold text-ink">
+                  <span>
+                    {f.doctor_name ?? "Your doctor"} recommends a follow-up
+                    {f.doctor_specialty && <span className="font-normal text-slate-600"> · {f.doctor_specialty}</span>}
+                  </span>
+                  {holderPatientId !== undefined && f.patient_id !== holderPatientId && (
+                    <ForBadge person={{ full_name: f.patient_name, is_account_holder: false }} />
+                  )}
                 </p>
                 <FollowUpSummary f={f} />
               </div>

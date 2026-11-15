@@ -10,12 +10,13 @@ import { NextAvailableLine, OnlineBadge, VerifiedBadge } from "@/components/doct
 import { DoctorReviews } from "@/components/doctor-reviews";
 import { RatingBadge } from "@/components/rating";
 import { ShareChooser } from "@/components/health/share-chooser";
-import { Alert, Avatar, Button, ButtonLink, Card, Container, Field, PageLoading, Textarea } from "@/components/ui";
+import { Alert, Avatar, Button, ButtonLink, Card, Container, Field, PageLoading, Select, Textarea } from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { RELATION_LABELS, useFamily, whose, withPerson } from "@/lib/family";
 import { addDays, clinicToday, formatDate, formatDayShort, formatFee, formatTime, initials } from "@/lib/format";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
-import type { Appointment, DoctorPublic, MedicalHistory, ShareItemType, Slot } from "@/lib/types";
+import type { Appointment, DoctorPublic, MedicalHistory, Relation, ShareItemType, Slot } from "@/lib/types";
 
 const DAYS_SHOWN = 14;
 
@@ -37,6 +38,11 @@ function DoctorProfile() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [bookError, setBookError] = useState<string | null>(null);
+  // Who it's for: the account holder (null) or one of their family members.
+  const { family } = useFamily(session?.role === "patient");
+  const [forId, setForId] = useState<number | null>(null);
+  const forPerson = family?.people.find((p) => p.id === forId) ?? family?.people[0] ?? null;
+  const forPersonId = forPerson && !forPerson.is_account_holder ? forPerson.id : null;
   // Refetch open times every 15s (and on returning to the tab), so times other patients
   // book disappear without a reload.
   const liveTick = useLiveRefresh(15_000);
@@ -113,7 +119,7 @@ function DoctorProfile() {
     setBookError(null);
     setConfirming(true);
     if (!myHistory) {
-      api<MedicalHistory>("/patients/me/history")
+      api<MedicalHistory>(withPerson("/patients/me/history", forPersonId))
         .then(setMyHistory)
         .catch((err) => setHistoryError(messageOf(err)));
     }
@@ -128,7 +134,7 @@ function DoctorProfile() {
       });
       const appt = await api<Appointment>("/appointments", {
         method: "POST",
-        body: { slot_id: slotToBook.id, notes: notes.trim() || null, share_exclusions },
+        body: { slot_id: slotToBook.id, patient_id: forPersonId, notes: notes.trim() || null, share_exclusions },
       });
       router.push(`/patient?booked=${appt.id}`);
     } catch (err) {
@@ -145,9 +151,11 @@ function DoctorProfile() {
         ← All doctors
       </Link>
 
-      <div className="mt-4 grid items-start gap-6 lg:grid-cols-[1fr_380px]">
+      {/* grid-cols-1 / min-w-0: on phones the column is the screen's width, so the row of days
+          scrolls inside its box instead of widening the page. */}
+      <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
-          <Card className="h-fit">
+          <Card className="h-fit min-w-0">
             <div className="flex flex-col gap-5 sm:flex-row">
               <Avatar text={initials(d.full_name)} size="lg" />
               <div className="min-w-0">
@@ -199,7 +207,7 @@ function DoctorProfile() {
         </div>
 
         {/* Booking spans both rows on wide screens; on a phone it comes before the reviews. */}
-        <Card className="h-fit lg:row-span-2">
+        <Card className="h-fit min-w-0 lg:row-span-2">
           <h2 className="text-lg font-semibold text-ink">Book a video consultation</h2>
           {currentSlots === null && <p className="mt-4 text-slate-500">Loading available times…</p>}
           {currentSlots !== null && dates.length === 0 && (
@@ -252,6 +260,36 @@ function DoctorProfile() {
                 </div>
               </fieldset>
 
+              {isPatient && family && (
+                <Field
+                  label="Who is this appointment for?"
+                  htmlFor="for-whom"
+                  hint={
+                    <Link href="/patient/family" className="font-semibold text-brand-700 hover:underline">
+                      {family.people.length > 1 ? "Manage family members" : "Booking for a child or parent? Add them first"}
+                    </Link>
+                  }
+                >
+                  <Select
+                    id="for-whom"
+                    value={forPerson?.id ?? ""}
+                    onChange={(e) => {
+                      setForId(Number(e.target.value));
+                      // Each person has their own record: the sharing step starts again for them.
+                      setMyHistory(null);
+                      setHistoryError(null);
+                      setExcluded(new Set());
+                    }}
+                  >
+                    {family.people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.is_account_holder ? `Me (${p.full_name ?? "account holder"})` : `${p.full_name} — ${RELATION_LABELS[p.relation as Exclude<Relation, "self">].toLowerCase()}`}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+
               {isPatient && (
                 <Field label="Reason for visit" htmlFor="notes" hint="Optional — shared with the doctor.">
                   <Textarea id="notes" rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -300,6 +338,12 @@ function DoctorProfile() {
           onClose={() => setConfirming(false)}
         >
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-slate-50 p-3">
+            {forPerson && !forPerson.is_account_holder && (
+              <>
+                <dt className="text-slate-500">Patient</dt>
+                <dd className="break-words font-semibold text-ink">{forPerson.full_name}</dd>
+              </>
+            )}
             <dt className="text-slate-500">Doctor</dt>
             <dd className="break-words font-semibold text-ink">{d.full_name ?? "Doctor"}</dd>
             <dt className="text-slate-500">Date</dt>
@@ -323,17 +367,18 @@ function DoctorProfile() {
           </dl>
           {historyError ? (
             <Alert tone="warning">
-              Couldn&apos;t load your health record ({historyError}). Everything that isn&apos;t private will be shared.
+              Couldn&apos;t load {whose(forPerson)} health record ({historyError}). Everything that isn&apos;t private will be shared.
             </Alert>
           ) : myHistory ? (
             <ShareChooser
               history={myHistory}
+              whose={whose(forPerson)}
               doctorName={d.full_name ?? "the doctor"}
               excluded={excluded}
               onChange={setExcluded}
             />
           ) : (
-            <p className="text-slate-500">Loading your health record…</p>
+            <p className="text-slate-500">Loading {whose(forPerson)} health record…</p>
           )}
           <p>
             It&apos;s a video consultation. The doctor will confirm your request, and you&apos;ll be notified when they do. Your
