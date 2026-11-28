@@ -89,3 +89,11 @@ export function windowText(days: number): string {
   if (days % 7 === 0) return days === 7 ? "1 week" : `${days / 7} weeks`;
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/** "Prof. Dr. Ayesha Khan": the title, unless the name already starts with one. */
+export function doctorName(d: { title?: string | null; full_name: string | null }): string {
+  const name = (d.full_name ?? "").trim();
+  if (!name) return "";
+  if (!d.title || /^(dr|prof|mr|ms|mrs|assoc|asst)\b\.?/i.test(name)) return name;
+  return `${d.title} ${name}`;
+}

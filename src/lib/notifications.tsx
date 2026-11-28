@@ -175,8 +175,27 @@ export function useNotifications(): NotificationsValue | null {
 
 /** Where a notification takes you: the appointment on your dashboard, or straight into the
  * call when that's what it's about (and the appointment is still confirmed). */
-export function notificationHref(n: AppNotification, role: Role): string {
+// Which side a notification is for, when an account is both a patient and a doctor (the list
+// holds both sides' notifications): its link opens that side whatever the current view.
+const DOCTOR_SIDE = new Set<string>([
+  "new_booking", "history_updated", "request_needs_attention", "needs_completion", "review_received", "follow_up_booked",
+  "reschedule_requested", "reschedule_withdrawn", "doctor_verified", "doctor_rejected", "doctor_suspended", "doctor_reinstated",
+  "reschedule_proposal_accepted", "reschedule_proposal_declined", "payment_received", "registration_expiring",
+  "registration_expired", "assistant_joined",
+]);
+const PATIENT_SIDE = new Set<string>([
+  "booking_requested", "appointment_confirmed", "request_not_confirmed", "reminder_day_before", "consultation_added",
+  "prescription_issued", "prescription_updated", "prescription_cancelled", "review_replied", "follow_up_recommended",
+  "follow_up_due", "follow_up_removed", "reschedule_accepted", "reschedule_declined", "appointment_no_show",
+  "reschedule_proposed", "payment_confirmed", "payment_failed", "payment_refunded",
+]);
+
+export function notificationHref(n: AppNotification, viewRole: Role): string {
+  const role: Role = DOCTOR_SIDE.has(n.type) ? "doctor" : PATIENT_SIDE.has(n.type) ? "patient" : viewRole;
   const a = n.appointment;
+  if (n.type === "assistant_invited") return "/account";
+  if (n.type === "assistant_joined") return "/doctor/assistants";
+  if (n.type === "registration_expiring" || n.type === "registration_expired") return "/doctor/profile";
   if (!a) return role === "doctor" ? "/doctor" : "/patient";
   if ((n.type === "call_joined" || n.type === "reminder_starting_soon") && a.status === "confirmed") {
     return `/appointments/${a.id}/call`;

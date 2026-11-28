@@ -21,12 +21,18 @@ export function RescheduleDialog({
   doctorName,
   onClose,
   onDone,
+  mode = "patient",
+  patientName,
 }: {
   appointment: Appointment;
   doctorName: string;
   onClose: () => void;
   onDone: () => void;
+  /** "doctor": the doctor (or their assistant) offers the patient another time. */
+  mode?: "patient" | "doctor";
+  patientName?: string;
 }) {
+  const byDoctor = mode === "doctor";
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
   const [slots, setSlots] = useState<Slot[] | null>(null);
@@ -40,7 +46,9 @@ export function RescheduleDialog({
   useEffect(() => {
     let cancelled = false;
     const from = clinicToday();
-    api<Slot[]>(`/doctors/${appointment.doctor_id}/available-slots?from=${from}&to=${addDays(from, DAYS_SHOWN - 1)}`, {
+    // Moves stay at the same place (the same clinic, or online).
+    const practice = appointment.practice_id ? `&practice_id=${appointment.practice_id}` : "";
+    api<Slot[]>(`/doctors/${appointment.doctor_id}/available-slots?from=${from}&to=${addDays(from, DAYS_SHOWN - 1)}${practice}`, {
       auth: false,
     })
       .then((data) => !cancelled && setSlots(data))
@@ -48,7 +56,7 @@ export function RescheduleDialog({
     return () => {
       cancelled = true;
     };
-  }, [appointment.doctor_id]);
+  }, [appointment.doctor_id, appointment.practice_id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !confirming && onClose();
@@ -67,7 +75,7 @@ export function RescheduleDialog({
 
   async function send() {
     if (!chosen) return;
-    await api(`/appointments/${appointment.id}/reschedule`, {
+    await api(`/appointments/${appointment.id}/reschedule${byDoctor ? "/propose" : ""}`, {
       method: "POST",
       body: { slot_id: chosen.id, note: note.trim() || null },
     });
@@ -88,14 +96,25 @@ export function RescheduleDialog({
           onMouseDown={(e) => e.stopPropagation()}
         >
           <h2 id="reschedule-title" className="text-lg font-bold text-ink">
-            Change the time
+            {byDoctor ? "Offer another time" : "Change the time"}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            With <span className="font-semibold text-ink">{doctorName}</span>, now on{" "}
-            <span className="font-semibold text-ink">{current}</span>.{" "}
-            {confirmed
-              ? "The doctor is asked to accept the new time; until they do, your appointment stays where it is."
-              : "Your request moves to the new time straight away (it still waits for the doctor to confirm)."}
+            {byDoctor ? (
+              <>
+                <span className="font-semibold text-ink">{patientName ?? "The patient"}</span>, now on{" "}
+                <span className="font-semibold text-ink">{current}</span>. The patient chooses: take the new time, or keep the
+                current one (or cancel). The new time is held for them meanwhile.
+                {!confirmed && " Offering a time also accepts the request."}
+              </>
+            ) : (
+              <>
+                With <span className="font-semibold text-ink">{doctorName}</span>, now on{" "}
+                <span className="font-semibold text-ink">{current}</span>.{" "}
+                {confirmed
+                  ? "The doctor is asked to accept the new time; until they do, your appointment stays where it is."
+                  : "Your request moves to the new time straight away (it still waits for the doctor to confirm)."}
+              </>
+            )}
           </p>
 
           {loadError && (
@@ -146,7 +165,7 @@ export function RescheduleDialog({
                   );
                 })}
               </div>
-              <Field label="Note for the doctor" htmlFor="reschedule-note" hint="Optional — why you'd like to move it.">
+              <Field label={byDoctor ? "Note for the patient" : "Note for the doctor"} htmlFor="reschedule-note" hint="Optional — why you'd like to move it.">
                 <Textarea id="reschedule-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
             </div>
@@ -157,7 +176,7 @@ export function RescheduleDialog({
               Keep current time
             </Button>
             <Button onClick={() => setConfirming(true)} disabled={!chosen}>
-              {confirmed ? "Request this time" : "Move to this time"}
+              {byDoctor ? "Offer this time" : confirmed ? "Request this time" : "Move to this time"}
             </Button>
           </div>
         </div>
@@ -165,8 +184,8 @@ export function RescheduleDialog({
 
       {confirming && chosen && (
         <ConfirmDialog
-          title={confirmed ? "Ask to move this appointment?" : "Move your request to this time?"}
-          confirmLabel={confirmed ? "Send request" : "Move request"}
+          title={byDoctor ? "Offer the patient this time?" : confirmed ? "Ask to move this appointment?" : "Move your request to this time?"}
+          confirmLabel={byDoctor ? "Offer this time" : confirmed ? "Send request" : "Move request"}
           busyLabel="Sending…"
           cancelLabel="Go back"
           onConfirm={send}
@@ -181,9 +200,11 @@ export function RescheduleDialog({
             .
           </p>
           <p>
-            {confirmed
-              ? "The doctor will be asked to accept the new time. Until they do, your appointment stays at its current time, and you can withdraw the request."
-              : "The doctor will see your request at the new time instead."}
+            {byDoctor
+              ? "The patient is notified and asked to accept it or keep the current time."
+              : confirmed
+                ? "The doctor will be asked to accept the new time. Until they do, your appointment stays at its current time, and you can withdraw the request."
+                : "The doctor will see your request at the new time instead."}
           </p>
         </ConfirmDialog>
       )}

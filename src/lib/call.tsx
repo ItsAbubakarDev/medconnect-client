@@ -22,6 +22,8 @@ export interface ActiveCall {
   token: string;
   serverUrl: string;
   userId: number;
+  /** An audio consultation: the camera starts off. */
+  audioOnly?: boolean;
 }
 
 /** Shown after a call ended without the user leaving it (connection lost, page reloaded…). */
@@ -138,7 +140,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       leaving.current = false;
       remember({ appointmentId, userId: session.userId });
       setNotice(null);
-      setCall({ appointmentId, token: token.token, serverUrl: token.url, userId: session.userId });
+      setCall({ appointmentId, token: token.token, serverUrl: token.url, userId: session.userId, audioOnly: Boolean(token.audio_only) });
     },
     [session],
   );
@@ -268,6 +270,7 @@ export function CallSlot() {
   if (!call) return notice && stage !== notice.appointmentId ? <RejoinBanner notice={notice} /> : null;
   return (
     <CallDock
+      audioOnly={call.audioOnly}
       key={`${call.appointmentId}:${call.token}`}
       appointmentId={call.appointmentId}
       token={call.token}

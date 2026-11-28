@@ -1,12 +1,13 @@
 // Mirrors the backend's Pydantic response models (medconnect-backend/app/schemas).
 
 export type Role = "doctor" | "patient";
-export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled" | "expired";
+export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled" | "expired" | "no_show";
 export type CancellationReason = "busy" | "other";
 
 export interface Slot {
   id: number;
   doctor_id: number;
+  practice_id: number; // where (and how) this time is: a clinic, or online
   date: string; // YYYY-MM-DD, clinic wall-clock
   start_time: string; // HH:MM:SS, clinic wall-clock
   end_time: string;
@@ -41,6 +42,14 @@ export interface Appointment {
   reschedule_note: string | null;
   /** How many times it has moved to another time. */
   times_moved: number;
+  /** Who asked to move it: the patient (the doctor answers) or the doctor (the patient answers). */
+  reschedule_requested_by: Role | null;
+  no_show_at: string | null;
+  practice_id: number | null;
+  practice: PracticeRef | null;
+  consultation_type: VisitType;
+  fee: string | null; // what it cost when booked (null for older appointments)
+  payment: PaymentSummary | null;
 }
 
 export interface PatientAppointment extends Appointment {
@@ -55,7 +64,7 @@ export interface PatientAppointment extends Appointment {
 
 export interface DoctorAppointment extends Appointment {
   /** booked_by: a family member's appointment, booked by the account holder ("Ayesha Khan (parent)"). */
-  patient: { id: number; full_name: string | null; booked_by: string | null };
+  patient: { id: number; full_name: string | null; booked_by: string | null; has_photo?: boolean };
   /** Whether the patient's shared history can be opened from this appointment right now. */
   history_access: AccessState | null;
   has_consultation: boolean;
@@ -77,6 +86,18 @@ export interface DoctorProfile {
   clinic_address: string | null;
   offers_online: boolean;
   pmdc_number: string | null; // printed on prescriptions; needed to issue one
+  profile_image_url: string | null;
+  title: string | null;
+  gender: string | null;
+  sub_specialty: string | null;
+  languages: string[];
+  expertise: string[];
+  conditions: string[]; // condition slugs (GET /discovery)
+  procedures: string[]; // treatment slugs
+  pmdc_registration_type: string | null;
+  registration_valid_until: string | null;
+  /** The specialty was typed before the list existed: the doctor should choose one. */
+  specialty_needs_update: boolean;
   // Listed (findable and bookable) only once an admin has verified the profile.
   verification_status: VerificationStatus;
   verification_note: string | null; // why it was rejected or suspended
@@ -86,7 +107,7 @@ export interface DoctorProfile {
   locked_fields: string[]; // can't be changed after verification (full_name, pmdc_number)
 }
 
-export type VerificationStatus = "draft" | "pending" | "verified" | "rejected" | "suspended";
+export type VerificationStatus = "draft" | "pending" | "verified" | "rejected" | "suspended" | "expired";
 
 export interface DoctorPublic {
   id: number;
@@ -108,6 +129,28 @@ export interface DoctorPublic {
   /** The earliest free, bookable time; null = none within the booking window. */
   next_available: { date: string; start_time: string } | null;
   booking_window_days: number;
+  title?: string | null;
+  gender?: string | null;
+  sub_specialty?: string | null;
+  languages?: string[];
+  expertise?: string[];
+  conditions_treated?: NamedRef[];
+  treatments_offered?: NamedRef[];
+  /** Every way to book (practice × type), and the one that matched the search. */
+  options?: PracticeOption[];
+  matched?: PracticeOption | null;
+  display_fee?: string | null;
+  consultation_types?: VisitType[];
+  distance_km?: number | null;
+}
+
+export interface SearchContext {
+  kind: "condition" | "symptom" | "treatment" | null;
+  slug: string | null;
+  name: string | null;
+  specialties: string[];
+  emergency_message: string | null;
+  disclaimer: string | null;
 }
 
 export interface DoctorList {
@@ -115,6 +158,7 @@ export interface DoctorList {
   total: number;
   page: number;
   page_size: number;
+  context?: SearchContext | null;
 }
 
 export interface PatientProfile {
@@ -129,6 +173,9 @@ export interface PatientProfile {
   is_account_holder: boolean;
   relation: Relation;
   archived_at: string | null; // a removed family member whose records are kept
+  city?: string | null;
+  address?: string | null;
+  has_photo?: boolean;
 }
 
 /** Who a family member is to the account holder ("self" is the account holder). */
@@ -156,6 +203,7 @@ export interface FamilyMemberRemoved {
 export interface Availability {
   id: number;
   doctor_id: number;
+  practice_id: number;
   day_of_week: number; // Monday = 0 ... Sunday = 6
   start_time: string;
   end_time: string;
@@ -164,7 +212,8 @@ export interface Availability {
 }
 
 export interface Schedule {
-  slot_duration_minutes: number | null; // the common appointment length; null with no sessions
+  practice_id: number | null; // asked for one practice's hours
+  slot_duration_minutes: number | null; // the practice's (or common) appointment length; null with no sessions
   booking_window_days: number;
   buffer_minutes: number; // break between appointments
   bookable_until: string; // last day patients can currently book
@@ -209,6 +258,7 @@ export interface DaysOffResult {
 
 export interface MySlot {
   id: number;
+  practice_id: number;
   date: string;
   start_time: string;
   end_time: string;
@@ -227,6 +277,7 @@ export interface TokenPair {
 }
 
 export interface VideoToken {
+  audio_only?: boolean; // an audio consultation: join with the camera off
   token: string;
   url: string;
   room: string;
@@ -265,7 +316,19 @@ export type NotificationType =
   | "doctor_verified"
   | "doctor_rejected"
   | "doctor_suspended"
-  | "doctor_reinstated";
+  | "doctor_reinstated"
+  | "appointment_no_show"
+  | "reschedule_proposed"
+  | "payment_confirmed"
+  | "payment_failed"
+  | "payment_refunded"
+  | "reschedule_proposal_accepted"
+  | "reschedule_proposal_declined"
+  | "payment_received"
+  | "registration_expiring"
+  | "registration_expired"
+  | "assistant_joined"
+  | "assistant_invited";
 
 export interface AppNotification {
   id: number;
@@ -477,15 +540,26 @@ export interface StarCount {
   count: number;
 }
 
+export interface DetailScore {
+  average: number;
+  count: number;
+}
+
 export interface RatingSummary {
   average: number | null; // null = no reviews yet
   count: number;
   breakdown: StarCount[]; // 5 stars down to 1
+  communication?: DetailScore | null;
+  clinic?: DetailScore | null;
+  waiting?: DetailScore | null;
 }
 
 export interface PublicReview {
   id: number;
   rating: number;
+  rating_communication?: number | null;
+  rating_clinic?: number | null;
+  rating_waiting?: number | null;
   comment: string | null;
   reviewer_name: string; // "Ahmed K." or "Anonymous patient"
   visit_date: string;
@@ -519,6 +593,9 @@ export interface DoctorReviewPage {
 export interface OwnReview {
   id: number;
   rating: number;
+  rating_communication?: number | null;
+  rating_clinic?: number | null;
+  rating_waiting?: number | null;
   comment: string | null;
   is_anonymous: boolean;
   reviewer_name: string;
@@ -851,4 +928,249 @@ export interface RxTemplate {
   name: string;
   content: RxTemplateContent;
   updated_at: string;
+}
+
+
+// ---- accounts and roles
+
+export type ViewRole = "patient" | "doctor" | "assistant";
+
+export interface AssistantOf {
+  assistant_id: number;
+  doctor_id: number;
+  doctor_name: string | null;
+  can_manage_appointments: boolean;
+  can_manage_schedule: boolean;
+  can_manage_payments: boolean;
+}
+
+export interface Account {
+  id: number;
+  email: string | null;
+  phone: string | null;
+  role: Role | "admin";
+  roles: Role[];
+  email_verified_at: string | null;
+  phone_verified_at: string | null;
+  verification_required: boolean;
+  needs_verification: boolean;
+  assistant_of: AssistantOf[];
+  pending_assistant_invitations: number;
+}
+
+export interface AssistantInvitation {
+  id: number;
+  doctor_id: number;
+  doctor_name: string | null;
+  doctor_specialty: string | null;
+  status: "invited" | "active" | "declined" | "removed";
+  can_manage_appointments: boolean;
+  can_manage_schedule: boolean;
+  can_manage_payments: boolean;
+  invited_at: string;
+}
+
+export interface StaffAssistant {
+  id: number;
+  doctor_id: number;
+  name: string | null;
+  invite_email: string | null;
+  invite_phone: string | null;
+  status: "invited" | "active" | "declined" | "removed";
+  joined: boolean;
+  can_manage_appointments: boolean;
+  can_manage_schedule: boolean;
+  can_manage_payments: boolean;
+  invited_at: string;
+  responded_at: string | null;
+}
+
+// ---- where and how doctors consult
+
+export type VisitType = "clinic" | "video" | "audio";
+export type FacilityKind = "hospital" | "clinic";
+
+export interface Facility {
+  id: number;
+  name: string;
+  kind: FacilityKind;
+  city: string;
+  area: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  phone: string | null;
+}
+
+export interface FacilitySummary extends Facility {
+  doctor_count: number;
+  editable: boolean;
+  distance_km: number | null;
+}
+
+export interface Practice {
+  id: number;
+  doctor_id: number;
+  kind: "clinic" | "online";
+  facility: Facility | null;
+  fee: string | null;
+  offers_video: boolean;
+  offers_audio: boolean;
+  video_fee: string | null;
+  audio_fee: string | null;
+  slot_duration_minutes: number;
+  phone: string | null;
+  booking_notes: string | null;
+  is_active: boolean;
+  types: VisitType[];
+  session_count: number;
+}
+
+export interface PracticeRef {
+  id: number;
+  kind: "clinic" | "online";
+  facility: Facility | null;
+  phone: string | null;
+  booking_notes: string | null;
+}
+
+export interface PracticeOption {
+  practice_id: number;
+  type: VisitType;
+  fee: string | null;
+  slot_duration_minutes: number;
+  facility: Facility | null;
+  phone: string | null;
+  booking_notes: string | null;
+  distance_km: number | null;
+}
+
+export interface NamedRef {
+  slug: string;
+  name: string;
+}
+
+export interface DoctorDocument {
+  id: number;
+  kind: "degree" | "pmdc_certificate" | "other";
+  title: string | null;
+  content_type: string;
+  size_bytes: number;
+  original_filename: string;
+  uploaded_at: string;
+}
+
+// ---- payments
+
+export type PaymentMethod = "cash_at_clinic" | "jazzcash" | "easypaisa" | "bank_transfer" | "card";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded" | "partially_refunded" | "cancelled";
+
+export interface PaymentSummary {
+  id: number;
+  appointment_id: number;
+  amount: string;
+  currency: string;
+  collector: "doctor" | "medconnect";
+  method: PaymentMethod;
+  status: PaymentStatus;
+  reference: string | null;
+  payer_name: string | null;
+  submitted_at: string | null;
+  paid_at: string | null;
+  failure_reason: string | null;
+  refund_due: boolean;
+  refunded_amount: string | null;
+  refund_reference: string | null;
+  refunded_at: string | null;
+  settled_at: string | null;
+}
+
+export interface PaymentAccount {
+  method: PaymentMethod;
+  label: string;
+  account_title: string;
+  account_number: string;
+  bank_name: string | null;
+}
+
+export interface PaymentOptions {
+  online_methods: PaymentAccount[];
+  clinic_methods: PaymentMethod[];
+  online_payment_required: boolean;
+  cancellation_policy: string;
+}
+
+export interface DoctorPaymentRow extends PaymentSummary {
+  patient_name: string | null;
+  appointment_date: string | null;
+  consultation_type: VisitType;
+}
+
+export interface DoctorPaymentPage {
+  items: DoctorPaymentRow[];
+  total: number;
+  paid_total: string;
+  pending_total: string;
+  unsettled_total: string;
+}
+
+// ---- discovery
+
+export interface SpecialtyItem {
+  slug: string;
+  name: string;
+  plural: string | null;
+  description: string | null;
+  popular: boolean;
+  doctor_count: number;
+}
+
+export interface RouteItem {
+  slug: string;
+  name: string;
+  popular: boolean;
+  specialties: string[];
+  emergency: boolean;
+  emergency_message: string | null;
+}
+
+export interface DiscoveryReference {
+  specialties: SpecialtyItem[];
+  conditions: RouteItem[];
+  symptoms: RouteItem[];
+  treatments: RouteItem[];
+  cities: string[];
+  areas: Record<string, string[]>;
+  titles: string[];
+  languages: string[];
+  registration_types: string[];
+  payments: PaymentOptions;
+  contact_verification_required: boolean;
+  disclaimer: string;
+}
+
+export interface SearchChip {
+  key: string;
+  value: string;
+  label: string;
+}
+
+export interface Interpretation {
+  query: string;
+  filters: Record<string, string>;
+  chips: SearchChip[];
+  emergency_message: string | null;
+  unmatched: string[];
+  disclaimer: string | null;
+}
+
+export interface HomeSections {
+  top_specialties: SpecialtyItem[];
+  popular_conditions: RouteItem[];
+  common_symptoms: RouteItem[];
+  highly_rated: DoctorPublic[];
+  newly_verified: DoctorPublic[];
+  most_booked: DoctorPublic[];
+  available_today: DoctorPublic[];
+  online_now: DoctorPublic[];
 }

@@ -14,7 +14,7 @@ import type { Role } from "@/lib/types";
 
 const roles: { value: Role; title: string; text: string }[] = [
   { value: "patient", title: "I'm a patient", text: "Find doctors and book consultations" },
-  { value: "doctor", title: "I'm a doctor", text: "Set your hours and see patients" },
+  { value: "doctor", title: "I'm a doctor", text: "See patients — and book care for yourself too" },
 ];
 
 function RegisterForm() {
@@ -23,6 +23,7 @@ function RegisterForm() {
   const params = useSearchParams();
   const [role, setRole] = useState<Role>(params.get("role") === "doctor" ? "doctor" : "patient");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -35,10 +36,14 @@ function RegisterForm() {
       setError("Passwords don't match.");
       return;
     }
+    if (!email.trim() && !phone.trim()) {
+      setError("Enter an email address or a mobile number (or both).");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await register(email.trim(), password, role);
+      await register({ email: email.trim() || undefined, phone: phone.trim() || undefined }, password, role);
       // A name is required before booking (patients) and before being found (doctors).
       router.replace(role === "doctor" ? "/doctor/profile?welcome=1" : "/patient/profile?welcome=1");
     } catch (err) {
@@ -83,8 +88,12 @@ function RegisterForm() {
             ))}
           </div>
         </fieldset>
-        <Field label="Email" htmlFor="email">
-          <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <p className="text-sm text-slate-600">Sign up with your email, your mobile number, or both. You can sign in with either.</p>
+        <Field label="Email" htmlFor="email" hint="Optional if you give a mobile number.">
+          <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Mobile number" htmlFor="phone" hint="Optional if you give an email. e.g. 0300 1234567">
+          <Input id="phone" type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <Field label="Password" htmlFor="password" hint="At least 8 characters.">
           <Input

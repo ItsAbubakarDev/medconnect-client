@@ -11,6 +11,8 @@ import { api, messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import type { PatientProfile } from "@/lib/types";
+import { CITIES } from "@/lib/cities";
+import { PhotoUpload } from "@/components/photo-upload";
 
 const GENDERS = ["Female", "Male", "Other", "Prefer not to say"];
 
@@ -22,7 +24,10 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
     date_of_birth: profile.date_of_birth ?? "",
     phone: profile.phone ?? "",
     emergency_contact: profile.emergency_contact ?? "",
+    city: profile.city ?? "",
+    address: profile.address ?? "",
   });
+  const [hasPhoto, setHasPhoto] = useState(Boolean(profile.has_photo));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [hasName, setHasName] = useState(Boolean(profile.full_name));
@@ -45,6 +50,8 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
           date_of_birth: form.date_of_birth || null,
           phone: form.phone.trim() || null,
           emergency_contact: form.emergency_contact.trim() || null,
+          city: form.city || null,
+          address: form.address.trim() || null,
         },
       });
       const next = { ...form, full_name: saved.full_name ?? "" };
@@ -63,6 +70,17 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
   return (
     <div className="space-y-6">
       {welcome && !hasName && <Alert tone="info">Welcome to MedConnect! Add your name to start booking appointments.</Alert>}
+      <Card>
+        <h2 className="mb-3 font-semibold text-ink">Photo</h2>
+        <PhotoUpload
+          name={form.full_name}
+          uploadPath="/patients/me/photo"
+          privatePath="/patients/me/photo"
+          hasPhoto={hasPhoto}
+          onChanged={async () => setHasPhoto(Boolean((await api<PatientProfile>("/patients/me")).has_photo))}
+        />
+        <p className="mt-2 text-xs text-slate-500">Seen only by you and your doctors.</p>
+      </Card>
       <Card>
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -83,7 +101,7 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
           <Field label="Date of birth" htmlFor="date_of_birth">
             <Input id="date_of_birth" type="date" value={form.date_of_birth} onChange={set("date_of_birth")} />
           </Field>
-          <Field label="Phone" htmlFor="phone">
+          <Field label="Contact phone" htmlFor="phone" hint="For your doctor. Your sign-in number is on your account page.">
             <Input
               id="phone"
               type="tel"
@@ -101,6 +119,19 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
               value={form.emergency_contact}
               onChange={set("emergency_contact")}
             />
+          </Field>
+          <Field label="City" htmlFor="city" hint="Optional — helps find doctors near you.">
+            <Select id="city" value={form.city} onChange={set("city")}>
+              <option value="">Select…</option>
+              {CITIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Address" htmlFor="address" hint="Optional.">
+            <Input id="address" maxLength={500} value={form.address} onChange={set("address")} />
           </Field>
           <div className="space-y-4 sm:col-span-2">
             {message && <Alert tone={message.tone}>{message.text}</Alert>}

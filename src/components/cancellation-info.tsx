@@ -26,7 +26,13 @@ export function CancellationInfo({ appointment, viewer }: { appointment: Appoint
       {cancellation_note && (
         <p className="mt-1 break-words">
           <span className="font-medium">
-            {cancelled_by === "admin" ? "Note from MedConnect: " : viewer === "patient" ? "Doctor's note: " : "Your note: "}
+            {cancelled_by === "admin"
+              ? "Note from MedConnect: "
+              : cancelled_by === viewer
+                ? "Your note: "
+                : cancelled_by === "patient"
+                  ? "Patient's reason: "
+                  : "Doctor's note: "}
           </span>
           {cancellation_note}
         </p>

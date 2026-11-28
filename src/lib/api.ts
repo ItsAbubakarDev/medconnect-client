@@ -129,6 +129,16 @@ function errorMessage(body: unknown, status: number): string {
 //   for a few seconds and hands back the same new pair.
 // ---------------------------------------------------------------------------
 
+// Which role the app is acting in, for an account that holds more than one (the Patient /
+// Doctor switch), and — when working as a doctor's assistant — for which doctor. Set by the
+// AuthProvider; sent with every request so the server applies the right side.
+export const actingContext: { role: string | null; doctorId: number | null } = { role: null, doctorId: null };
+
+function actingHeaders(headers: Record<string, string>) {
+  if (actingContext.role) headers["X-Acting-Role"] = actingContext.role;
+  if (actingContext.doctorId) headers["X-Acting-Doctor"] = String(actingContext.doctorId);
+}
+
 let refreshInFlight: Promise<boolean> | null = null;
 
 /** Get a fresh access token; true if there is one to retry with. `failedAccess` is the access
@@ -211,7 +221,10 @@ export async function api<T>(
   const send = async (access: string | null) => {
     const headers: Record<string, string> = {};
     if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
-    if (access) headers.Authorization = `Bearer ${access}`;
+    if (access) {
+      headers.Authorization = `Bearer ${access}`;
+      actingHeaders(headers);
+    }
     try {
       return await fetch(`${API_URL}${path}`, {
         method,
@@ -246,6 +259,7 @@ export async function apiStream(path: string, body: unknown, signal?: AbortSigna
   const send = async (access: string | null) => {
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
     if (access) headers.Authorization = `Bearer ${access}`;
+    if (actingContext.role) headers["X-Acting-Role"] = actingContext.role;
     try {
       return await fetch(`${API_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body), signal });
     } catch (e) {

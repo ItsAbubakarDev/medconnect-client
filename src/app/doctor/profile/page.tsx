@@ -1,9 +1,12 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { MultiPicker } from "@/components/multi-picker";
+import { PhotoUpload } from "@/components/photo-upload";
 import { RequireRole } from "@/components/require-role";
 import { SignOutEverywhere } from "@/components/sign-out-everywhere";
 import {
@@ -21,35 +24,136 @@ import {
 } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useDiscovery } from "@/lib/discovery";
 import { useLeaveGuard } from "@/lib/leave-guard";
-import { CITIES } from "@/lib/cities";
-import { SPECIALTY_SUGGESTIONS } from "@/lib/specialties";
-import type { DoctorProfile } from "@/lib/types";
+import type { DoctorDocument, DoctorProfile } from "@/lib/types";
 
-function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: boolean }) {
-  const { reloadProfile } = useAuth();
-  const [form, setForm] = useState({
+const DOC_KINDS = { degree: "Degree", pmdc_certificate: "PMDC certificate", other: "Other" } as const;
+
+function formOf(profile: DoctorProfile) {
+  return {
     full_name: profile.full_name ?? "",
+    title: profile.title ?? "",
+    gender: profile.gender ?? "",
     specialty: profile.specialty ?? "",
+    sub_specialty: profile.sub_specialty ?? "",
     qualifications: profile.qualifications ?? "",
     experience_years: profile.experience_years?.toString() ?? "",
-    clinic_name: profile.clinic_name ?? "",
-    consultation_fee: profile.consultation_fee ?? "",
     bio: profile.bio ?? "",
-    city: profile.city ?? "",
-    area: profile.area ?? "",
-    clinic_address: profile.clinic_address ?? "",
     pmdc_number: profile.pmdc_number ?? "",
-  });
-  const [online, setOnline] = useState(profile.offers_online);
+    pmdc_registration_type: profile.pmdc_registration_type ?? "",
+    registration_valid_until: profile.registration_valid_until ?? "",
+    expertise: (profile.expertise ?? []).join(", "),
+  };
+}
+
+function Documents() {
+  const [docs, setDocs] = useState<DoctorDocument[] | null>(null);
+  const [kind, setKind] = useState<keyof typeof DOC_KINDS>("degree");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<DoctorDocument | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(() => api<DoctorDocument[]>("/doctors/me/documents").then(setDocs).catch((e) => setError(messageOf(e))), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function upload(file: File) {
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("kind", kind);
+      await api("/doctors/me/documents", { method: "POST", body: form });
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  async function open(doc: DoctorDocument) {
+    const blob = await api<Blob>(`/doctors/me/documents/${doc.id}/file`, { responseType: "blob" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold text-ink">Verification documents</h2>
+      <p className="mt-1 text-sm text-slate-600">
+        A copy of your degree or PMDC certificate (PDF or photo). Only you and MedConnect&apos;s reviewers see these.
+      </p>
+      <ul className="mt-3 divide-y divide-slate-100">
+        {docs?.length === 0 && <li className="py-2 text-sm text-slate-500">No documents yet.</li>}
+        {docs?.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <span>
+              <span className="font-medium text-ink">{DOC_KINDS[d.kind]}</span>{" "}
+              <span className="text-slate-600">· {d.original_filename}</span>
+            </span>
+            <span className="flex gap-2">
+              <Button size="sm" variant="ghost" onClick={() => open(d)}>Open</Button>
+              <Button size="sm" variant="ghost" onClick={() => setRemoving(d)}>Remove</Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <Field label="Document type" htmlFor="doc-kind">
+          <Select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value as keyof typeof DOC_KINDS)}>
+            {Object.entries(DOC_KINDS).map(([k, label]) => (
+              <option key={k} value={k}>{label}</option>
+            ))}
+          </Select>
+        </Field>
+        <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? "Uploading…" : "Upload a document"}
+        </Button>
+        <input ref={input} type="file" className="sr-only" aria-label="Choose a document" accept="application/pdf,image/jpeg,image/png,image/webp"
+          onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+      </div>
+      {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
+      {removing && (
+        <ConfirmDialog title="Remove this document?" confirmLabel="Remove" busyLabel="Removing…" tone="danger"
+          onConfirm={async () => {
+            try {
+              await api(`/doctors/me/documents/${removing.id}`, { method: "DELETE" });
+              await load();
+            } catch (e) {
+              setError(messageOf(e));
+            }
+            setRemoving(null);
+          }}
+          onClose={() => setRemoving(null)}>
+          <p>{removing.original_filename} will be deleted.</p>
+        </ConfirmDialog>
+      )}
+    </Card>
+  );
+}
+
+function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; welcome: boolean }) {
+  const { reloadProfile } = useAuth();
+  const ref = useDiscovery();
+  const [profile, setProfile] = useState(initial);
+  const [form, setForm] = useState(() => formOf(initial));
+  const [languages, setLanguages] = useState<string[]>(initial.languages ?? []);
+  const [conditions, setConditions] = useState<string[]>(initial.conditions ?? []);
+  const [procedures, setProcedures] = useState<string[]>(initial.procedures ?? []);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-  const [complete, setComplete] = useState(Boolean(profile.full_name && profile.specialty));
-  const [savedForm, setSavedForm] = useState(() => JSON.stringify([form, online]));
-  // Name and PMDC number are fixed once MedConnect has verified them.
+  const snapshot = JSON.stringify([form, languages, conditions, procedures]);
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const locked = new Set(profile.locked_fields ?? []);
   const lockedHint = "Verified by MedConnect. To change it, contact MedConnect support.";
-  useLeaveGuard(JSON.stringify([form, online]) !== savedForm);
+  useLeaveGuard(snapshot !== savedSnapshot);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const orNull = (v: string) => (v.trim() === "" ? null : v.trim());
@@ -63,27 +167,35 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
         method: "PUT",
         body: {
           full_name: form.full_name,
+          title: orNull(form.title),
+          gender: orNull(form.gender),
           specialty: orNull(form.specialty),
+          sub_specialty: orNull(form.sub_specialty),
           qualifications: orNull(form.qualifications),
           experience_years: form.experience_years === "" ? null : Number(form.experience_years),
-          clinic_name: orNull(form.clinic_name),
-          consultation_fee: orNull(form.consultation_fee),
           bio: orNull(form.bio),
-          city: form.city,
-          area: orNull(form.area),
-          clinic_address: orNull(form.clinic_address),
-          offers_online: online,
+          languages,
+          expertise: form.expertise.split(",").map((x) => x.trim()).filter(Boolean),
+          conditions,
+          procedures,
           pmdc_number: orNull(form.pmdc_number),
+          pmdc_registration_type: orNull(form.pmdc_registration_type),
+          registration_valid_until: form.registration_valid_until || null,
         },
       });
-      setComplete(Boolean(saved.full_name && saved.specialty));
-      setSavedForm(JSON.stringify([form, online]));
+      setProfile(saved);
+      const next = formOf(saved);
+      setForm(next);
+      setSavedSnapshot(JSON.stringify([next, saved.languages, saved.conditions, saved.procedures]));
+      setConditions(saved.conditions);
+      setProcedures(saved.procedures);
       reloadProfile();
-      const next =
-        (saved.verification_status === "draft" || saved.verification_status === "rejected") && saved.missing_fields.length === 0
-          ? " Next, submit it for review from your dashboard so patients can find and book you."
+      const more = saved.missing_fields.length
+        ? ` Still needed before you can submit it: ${saved.missing_fields.map((f) => f.replace(/_/g, " ")).join(", ")}.`
+        : saved.verification_status === "draft" || saved.verification_status === "rejected" || saved.verification_status === "expired"
+          ? " Next, submit it for review from your dashboard."
           : "";
-      setMessage({ tone: "success", text: `Profile saved. This is what patients see on your public page.${next}` });
+      setMessage({ tone: "success", text: `Profile saved.${more}` });
     } catch (err) {
       setMessage({ tone: "error", text: messageOf(err) });
     } finally {
@@ -91,166 +203,127 @@ function ProfileForm({ profile, welcome }: { profile: DoctorProfile; welcome: bo
     }
   }
 
+  const specialtyNames = ref?.specialties.map((s) => s.name) ?? [];
+  const needsUpdate = profile.specialty && ref && !specialtyNames.includes(profile.specialty);
+
   return (
     <div className="space-y-6">
-      {welcome && !complete && (
+      {welcome && profile.missing_fields.length > 0 && (
         <Alert tone="info">
-          Welcome to MedConnect! Fill in your profile and set your availability, then submit your profile for review from your dashboard. Patients can find and book you once MedConnect has checked your PMDC registration.
+          Welcome to MedConnect! Fill in your profile, upload a verification document, add where you consult (Clinics &amp; fees)
+          and set your hours, then submit your profile for review from your dashboard.
         </Alert>
       )}
       <Card>
+        <h2 className="mb-3 text-lg font-semibold text-ink">Photo</h2>
+        <PhotoUpload
+          name={form.full_name}
+          uploadPath="/doctors/me/photo"
+          src={profile.profile_image_url}
+          hasPhoto={Boolean(profile.profile_image_url)}
+          onChanged={async () => setProfile(await api<DoctorProfile>("/doctors/me"))}
+        />
+        <p className="mt-2 text-xs text-slate-500">Shown to patients on your public page and in search results.</p>
+      </Card>
+      <Card>
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
-          <Field
-            label="Full name"
-            htmlFor="full_name"
-            required
-            hint={locked.has("full_name") ? lockedHint : 'As patients should see it, e.g. "Dr. Ayesha Khan".'}
-          >
-            <Input
-              id="full_name"
-              required
-              maxLength={255}
-              value={form.full_name}
-              onChange={set("full_name")}
-              readOnly={locked.has("full_name")}
-              className={locked.has("full_name") ? "bg-slate-50 text-slate-600" : undefined}
-            />
-          </Field>
-          <Field label="Specialty" htmlFor="specialty" hint="Pick a suggestion or type your own.">
-            <Input id="specialty" list="specialties" maxLength={255} value={form.specialty} onChange={set("specialty")} />
-            <datalist id="specialties">
-              {SPECIALTY_SUGGESTIONS.map((s) => (
-                <option key={s} value={s} />
+          <h2 className="text-lg font-semibold text-ink sm:col-span-2">Professional details</h2>
+          <Field label="Title" htmlFor="title">
+            <Select id="title" value={form.title} onChange={set("title")}>
+              <option value="">—</option>
+              {(ref?.titles ?? []).map((t) => (
+                <option key={t} value={t}>{t}</option>
               ))}
-            </datalist>
+            </Select>
+          </Field>
+          <Field label="Full name" htmlFor="full_name" required hint={locked.has("full_name") ? lockedHint : 'As patients should see it, e.g. "Ayesha Khan".'}>
+            <Input id="full_name" required maxLength={255} value={form.full_name} onChange={set("full_name")} readOnly={locked.has("full_name")}
+              className={locked.has("full_name") ? "bg-slate-50 text-slate-600" : undefined} />
+          </Field>
+          <Field label="Gender" htmlFor="gender" hint="Patients can look for a female or male doctor.">
+            <Select id="gender" value={form.gender} onChange={set("gender")}>
+              <option value="">Prefer not to say</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </Select>
+          </Field>
+          <Field label="Specialty" htmlFor="specialty" required>
+            <Select id="specialty" value={specialtyNames.includes(form.specialty) ? form.specialty : ""} onChange={set("specialty")}>
+              <option value="">Choose your specialty</option>
+              {specialtyNames.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </Select>
+          </Field>
+          {needsUpdate && (
+            <div className="sm:col-span-2">
+              <Alert tone="warning">Your specialty &ldquo;{profile.specialty}&rdquo; isn&apos;t on MedConnect&apos;s list. Please choose the closest one above.</Alert>
+            </div>
+          )}
+          <Field label="Sub-specialty" htmlFor="sub_specialty" hint="Optional, e.g. Interventional cardiology">
+            <Input id="sub_specialty" maxLength={255} value={form.sub_specialty} onChange={set("sub_specialty")} />
           </Field>
           <Field label="Qualifications" htmlFor="qualifications">
-            <Input
-              id="qualifications"
-              maxLength={255}
-              placeholder="MBBS, FCPS"
-              value={form.qualifications}
-              onChange={set("qualifications")}
-            />
-          </Field>
-          <Field
-            label="PMDC registration number"
-            htmlFor="pmdc_number"
-            hint={
-              locked.has("pmdc_number")
-                ? lockedHint
-                : "MedConnect checks it on the PMDC register before patients can find you. Printed on your prescriptions."
-            }
-          >
-            <Input
-              id="pmdc_number"
-              maxLength={30}
-              pattern="[A-Za-z0-9/\- ]*"
-              placeholder="e.g. 12345-P"
-              value={form.pmdc_number}
-              onChange={set("pmdc_number")}
-              readOnly={locked.has("pmdc_number")}
-              className={locked.has("pmdc_number") ? "bg-slate-50 text-slate-600" : undefined}
-            />
+            <Input id="qualifications" maxLength={255} placeholder="MBBS, FCPS" value={form.qualifications} onChange={set("qualifications")} />
           </Field>
           <Field label="Experience (years)" htmlFor="experience_years">
-            <Input
-              id="experience_years"
-              type="number"
-              min={0}
-              max={100}
-              value={form.experience_years}
-              onChange={set("experience_years")}
-            />
+            <Input id="experience_years" type="number" min={0} max={100} value={form.experience_years} onChange={set("experience_years")} />
           </Field>
-          <Field label="Clinic / hospital" htmlFor="clinic_name">
-            <Input id="clinic_name" maxLength={255} value={form.clinic_name} onChange={set("clinic_name")} />
+          <Field label="Areas of expertise" htmlFor="expertise" hint="Separate with commas, e.g. Laser treatments, Acne scars">
+            <Input id="expertise" maxLength={600} value={form.expertise} onChange={set("expertise")} />
           </Field>
-          <Field label="Consultation fee (Rs.)" htmlFor="consultation_fee">
-            <Input
-              id="consultation_fee"
-              type="number"
-              min={0}
-              max={99999999.99}
-              step="0.01"
-              value={form.consultation_fee}
-              onChange={set("consultation_fee")}
-            />
-          </Field>
-          <fieldset className="grid gap-5 rounded-xl border border-slate-200 p-4 sm:col-span-2 sm:grid-cols-2">
-            <legend className="px-1 text-sm font-semibold text-ink">Location</legend>
-            {!profile.city && (
-              <div className="sm:col-span-2">
-                <Alert tone="warning">
-                  Add your city so patients searching in your city can find you. Until then you only appear when patients
-                  don&apos;t filter by city.
-                </Alert>
-              </div>
-            )}
-            <Field label="City" htmlFor="city" required>
-              <Select id="city" required value={form.city} onChange={set("city")}>
-                <option value="" disabled>
-                  Choose your city
-                </option>
-                {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </Select>
+          <div className="sm:col-span-2">
+            <Field label="Languages you speak" htmlFor="languages">
+              <MultiPicker id="languages" options={(ref?.languages ?? []).map((l) => ({ value: l, label: l }))} value={languages} onChange={setLanguages} />
             </Field>
-            <Field label="Area or locality" htmlFor="area" hint='e.g. "DHA Phase 5", "F-10", "Gulberg III"'>
-              <Input id="area" maxLength={120} value={form.area} onChange={set("area")} />
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Conditions you treat" htmlFor="conditions" hint="Patients searching for these conditions find you.">
+              <MultiPicker id="conditions" max={30} placeholder="Search conditions, e.g. diabetes"
+                options={(ref?.conditions ?? []).map((c) => ({ value: c.slug, label: c.name }))} value={conditions} onChange={setConditions} />
             </Field>
-            <div className="sm:col-span-2">
-              <Field label="Clinic address" htmlFor="clinic_address" hint="Shown on your public page.">
-                <Input
-                  id="clinic_address"
-                  maxLength={500}
-                  placeholder="Building, street, area, city"
-                  value={form.clinic_address}
-                  onChange={set("clinic_address")}
-                />
-              </Field>
-            </div>
-            <label className="flex cursor-pointer items-start gap-3 sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={online}
-                onChange={(e) => setOnline(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-brand-700"
-              />
-              <span>
-                <span className="block font-medium text-ink">Offers online (video) consultation</span>
-                <span className="block text-sm text-slate-600">
-                  Patients anywhere in Pakistan can find you when they search for online consultations.
-                </span>
-              </span>
-            </label>
-          </fieldset>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Treatments and procedures you offer" htmlFor="procedures">
+              <MultiPicker id="procedures" max={30} placeholder="Search treatments, e.g. root canal"
+                options={(ref?.treatments ?? []).map((t) => ({ value: t.slug, label: t.name }))} value={procedures} onChange={setProcedures} />
+            </Field>
+          </div>
           <div className="sm:col-span-2">
             <Field label="About you" htmlFor="bio" hint={`${form.bio.length}/2000`}>
               <Textarea id="bio" rows={5} maxLength={2000} value={form.bio} onChange={set("bio")} />
             </Field>
           </div>
+
+          <h2 className="pt-2 text-lg font-semibold text-ink sm:col-span-2">PMDC registration</h2>
+          <Field label="PMDC registration number" htmlFor="pmdc_number"
+            hint={locked.has("pmdc_number") ? lockedHint : "MedConnect checks it on the PMDC register. Printed on your prescriptions."}>
+            <Input id="pmdc_number" maxLength={30} pattern="[A-Za-z0-9/\- ]*" placeholder="e.g. 12345-P" value={form.pmdc_number}
+              onChange={set("pmdc_number")} readOnly={locked.has("pmdc_number")} className={locked.has("pmdc_number") ? "bg-slate-50 text-slate-600" : undefined} />
+          </Field>
+          <Field label="Registration type" htmlFor="pmdc_registration_type">
+            <Select id="pmdc_registration_type" value={form.pmdc_registration_type} onChange={set("pmdc_registration_type")}>
+              <option value="">Choose…</option>
+              {(ref?.registration_types ?? []).map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Valid until" htmlFor="registration_valid_until" hint="We remind you before it ends; patients can't book you after it.">
+            <Input id="registration_valid_until" type="date" value={form.registration_valid_until} onChange={set("registration_valid_until")} />
+          </Field>
+
           <div className="space-y-4 sm:col-span-2">
             {message && <Alert tone={message.tone}>{message.text}</Alert>}
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save profile"}
-              </Button>
-              <ButtonLink href={`/doctors/${profile.id}`} variant="secondary">
-                View public page
-              </ButtonLink>
-              {complete && (
-                <ButtonLink href="/doctor/availability" variant="ghost">
-                  Set availability →
-                </ButtonLink>
-              )}
+              <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save profile"}</Button>
+              <ButtonLink href={`/doctors/${profile.id}`} variant="secondary">View public page</ButtonLink>
+              <ButtonLink href="/doctor/practices" variant="ghost">Clinics &amp; fees →</ButtonLink>
             </div>
           </div>
         </form>
       </Card>
+      <Documents />
     </div>
   );
 }

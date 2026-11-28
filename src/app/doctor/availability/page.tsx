@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RequireRole } from "@/components/require-role";
-import { Alert, Button, Card, Container, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Card, Container, Field, Input, PageHeader, PageLoading, Select } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { addDays, clinicToday, formatDate, formatDayShort, formatTime, WEEKDAYS } from "@/lib/format";
 import { useLeaveGuard } from "@/lib/leave-guard";
-import type { DayOff, DaysOffResult, MySlot, Schedule, ScheduleChanges, ScheduleSaveResult } from "@/lib/types";
+import type { DayOff, DaysOffResult, MySlot, Practice, Schedule, ScheduleChanges, ScheduleSaveResult } from "@/lib/types";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
 
 const DURATIONS = [10, 15, 20, 30, 45, 60];
@@ -129,7 +130,7 @@ function problemsOf(days: Day[], duration: number): string | null {
   return null;
 }
 
-function WeeklyHours({ onSaved }: { onSaved: () => void }) {
+function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Practice }) {
   const [loaded, setLoaded] = useState<{
     schedule?: Schedule;
     error?: string;
@@ -173,13 +174,13 @@ function WeeklyHours({ onSaved }: { onSaved: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
-    api<Schedule>("/doctors/me/schedule")
-      .then((s) => !cancelled && adopt(s))
+    api<Schedule>(`/doctors/me/schedule?practice_id=${practice.id}`)
+      .then((s) => !cancelled && adopt({ ...s, slot_duration_minutes: s.slot_duration_minutes ?? practice.slot_duration_minutes }))
       .catch((e) => !cancelled && setLoaded({ error: messageOf(e) }));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [practice.id, practice.slot_duration_minutes]);
 
   const updateDay = (i: number, change: (d: Day) => Day) => {
     setResult(null);
@@ -221,6 +222,7 @@ function WeeklyHours({ onSaved }: { onSaved: () => void }) {
       const res = await api<ScheduleSaveResult>("/doctors/me/schedule", {
         method: "PUT",
         body: {
+          practice_id: practice.id,
           slot_duration_minutes: duration,
           buffer_minutes: buffer,
           booking_window_days: windowDays,
@@ -468,7 +470,7 @@ function WeeklyHours({ onSaved }: { onSaved: () => void }) {
 /* ------------------------------------------------------------------------------------------ */
 /* 2. Your times: the next two weeks, one tap to close or reopen a time                       */
 
-function MyTimes({ version, onChanged }: { version: number; onChanged: () => void }) {
+function MyTimes({ version, onChanged, places }: { version: number; onChanged: () => void; places: Map<number, string> }) {
   const liveTick = useLiveRefresh(15_000); // new bookings show up while the page is open
   const [data, setData] = useState<{
     slots: MySlot[];
@@ -620,6 +622,7 @@ function MyTimes({ version, onChanged }: { version: number; onChanged: () => voi
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
               {slots.map((s) => {
                 const label = formatTime(s.start_time);
+                const place = places.size > 1 ? places.get(s.practice_id) : undefined;
                 const breakAfter = s.break_minutes > 0 && (
                   <span
                     className="mt-1 block rounded-md border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-center text-xs text-slate-500"
@@ -649,6 +652,7 @@ function MyTimes({ version, onChanged }: { version: number; onChanged: () => voi
                       <div className="rounded-lg border border-brand-700 bg-brand-700 px-2 py-2 text-sm text-white">
                         <span className="block font-semibold">{label}</span>
                         <span className="block truncate text-xs text-brand-100">{s.appointment?.patient_name ?? "Booked"}</span>
+                        {place && <span className="block truncate text-[11px] text-brand-100">{place}</span>}
                       </div>
                       {breakAfter}
                     </div>
@@ -668,6 +672,7 @@ function MyTimes({ version, onChanged }: { version: number; onChanged: () => voi
                       <span className="block text-xs">
                         {busy === s.id ? "Saving…" : s.started ? "Passed" : closed ? "Closed" : "Free"}
                       </span>
+                      {place && <span className="block truncate text-[11px] text-slate-500">{place}</span>}
                     </button>
                     {breakAfter}
                   </div>
@@ -966,16 +971,70 @@ function DaysOff({ version, onChanged }: { version: number; onChanged: () => voi
 
 /* ------------------------------------------------------------------------------------------ */
 
+function placeName(p: Practice) {
+  return p.kind === "online" ? "Online" : (p.facility?.name ?? "Clinic");
+}
+
 function AvailabilityPage() {
   // Any change in one section refreshes the others (hours -> calendar, day off -> calendar...).
   const [version, setVersion] = useState(0);
   const changed = () => setVersion((v) => v + 1);
+  const params = useSearchParams();
+  const [practices, setPractices] = useState<Practice[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<Practice[]>("/doctors/me/practices")
+      .then((all) => {
+        if (cancelled) return;
+        const active = all.filter((p) => p.is_active);
+        setPractices(active);
+        const wanted = Number(params.get("practice"));
+        setChosen(active.find((p) => p.id === wanted)?.id ?? active[0]?.id ?? null);
+      })
+      .catch((e) => !cancelled && setError(messageOf(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [params]);
+
+  const practice = practices?.find((p) => p.id === chosen) ?? null;
+  const places = useMemo(() => new Map((practices ?? []).map((p) => [p.id, placeName(p)])), [practices]);
+
   return (
     <Container className="max-w-5xl py-10">
-      <PageHeader title="Availability" subtitle="Set your week once. Bookable times look after themselves." />
+      <PageHeader title="Availability" subtitle="Set each place's week once. Bookable times look after themselves." />
+      {error && <Alert tone="error">{error}</Alert>}
       <div className="mt-6 space-y-6">
-        <WeeklyHours onSaved={changed} />
-        <MyTimes version={version} onChanged={changed} />
+        {practices && practices.length === 0 && (
+          <Card>
+            <p className="text-slate-700">First add where you see patients — a clinic, a hospital, or online consultations.</p>
+            <Link href="/doctor/practices" className="mt-3 inline-block font-semibold text-brand-700 hover:underline">Go to Clinics &amp; fees →</Link>
+          </Card>
+        )}
+        {practices && practices.length > 1 && (
+          <div role="tablist" aria-label="Whose hours" className="flex flex-wrap gap-2">
+            {practices.map((p) => (
+              <button key={p.id} type="button" role="tab" aria-selected={p.id === chosen} onClick={() => setChosen(p.id)}
+                className={`rounded-full px-4 py-2 text-sm font-semibold ${p.id === chosen ? "bg-brand-700 text-white" : "border border-slate-300 bg-white text-ink hover:bg-slate-50"}`}>
+                {placeName(p)}
+              </button>
+            ))}
+          </div>
+        )}
+        {practice && (
+          <>
+            <p className="text-sm text-slate-600">
+              Hours for <span className="font-semibold text-ink">{placeName(practice)}</span>
+              {practice.facility ? ` (${[practice.facility.area, practice.facility.city].filter(Boolean).join(", ")})` : " — video and audio consultations"}.
+              Hours at different places can&apos;t overlap.
+            </p>
+            <WeeklyHours key={practice.id} practice={practice} onSaved={changed} />
+          </>
+        )}
+        <MyTimes version={version} onChanged={changed} places={places} />
         <DaysOff version={version} onChanged={changed} />
       </div>
     </Container>
@@ -984,8 +1043,10 @@ function AvailabilityPage() {
 
 export default function Page() {
   return (
-    <RequireRole role="doctor">
-      <AvailabilityPage />
+    <RequireRole role="doctor" allowAssistant>
+      <Suspense fallback={<PageLoading />}>
+        <AvailabilityPage />
+      </Suspense>
     </RequireRole>
   );
 }

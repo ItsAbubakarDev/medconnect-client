@@ -33,7 +33,7 @@ function LoginForm() {
     setError(null);
     try {
       const session = await login(email.trim(), password);
-      router.replace(next ?? dashboardPath(session.role));
+      router.replace(next ?? dashboardPath(session.view));
     } catch (err) {
       setError(messageOf(err));
       cooldown.noteError(err);
@@ -56,8 +56,8 @@ function LoginForm() {
     >
       <form onSubmit={submit} className="space-y-4">
         {next && <Alert tone="info">Please log in to continue.</Alert>}
-        <Field label="Email" htmlFor="email">
-          <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Email or mobile number" htmlFor="email" hint="e.g. you@example.com or 0300 1234567">
+          <Input id="email" type="text" inputMode="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Password" htmlFor="password">
           <Input

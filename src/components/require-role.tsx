@@ -7,11 +7,23 @@ import type { ReactNode } from "react";
 import { dashboardPath, useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 
-import { ButtonLink, Container, PageLoading } from "./ui";
+import { Button, ButtonLink, Container, PageLoading } from "./ui";
 
-/** Client-side gate for signed-in pages. The API enforces the same rules server-side. */
-export function RequireRole({ role, children }: { role?: Role; children: ReactNode }) {
-  const { status, session } = useAuth();
+/**
+ * Client-side gate for signed-in pages (the API enforces the same rules). An account holding
+ * the page's role is switched to that view (opening a doctor page shows the doctor side).
+ * `allowAssistant`: doctor pages an assistant may use while working for a doctor.
+ */
+export function RequireRole({
+  role,
+  allowAssistant = false,
+  children,
+}: {
+  role?: Role;
+  allowAssistant?: boolean;
+  children: ReactNode;
+}) {
+  const { status, session, setView } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -23,16 +35,44 @@ export function RequireRole({ role, children }: { role?: Role; children: ReactNo
     }
   }, [status, router]);
 
-  if (status !== "authenticated" || !session) return <PageLoading />;
+  const assistantHere = session?.view === "assistant" && role === "doctor" && allowAssistant;
+  const needsSwitch = !!(session && role && session.role !== role && session.roles.includes(role));
+  const assistantBlocked = session?.view === "assistant" && role === "doctor" && !allowAssistant;
 
-  if (role && session.role !== role) {
+  useEffect(() => {
+    if (needsSwitch && role) setView(role);
+  }, [needsSwitch, role, setView]);
+
+  if (status !== "authenticated" || !session || needsSwitch) return <PageLoading />;
+
+  if (assistantBlocked) {
+    return (
+      <Container className="py-16 text-center">
+        <h1 className="text-xl font-semibold text-ink">Only the doctor can open this page</h1>
+        <p className="mt-2 text-slate-600">
+          You&apos;re working as {session.assistantFor?.doctor_name ?? "a doctor"}&apos;s assistant.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <ButtonLink href="/doctor">Go to the appointments</ButtonLink>
+          {session.roles.includes("doctor") && <Button variant="secondary" onClick={() => setView("doctor")}>Switch to my doctor account</Button>}
+        </div>
+      </Container>
+    );
+  }
+
+  if (role && session.role !== role && !assistantHere) {
     return (
       <Container className="py-16 text-center">
         <h1 className="text-xl font-semibold text-ink">This page is for {role}s</h1>
-        <p className="mt-2 text-slate-600">You are signed in as a {session.role}.</p>
-        <ButtonLink href={dashboardPath(session.role)} className="mt-6">
-          Go to my dashboard
-        </ButtonLink>
+        <p className="mt-2 text-slate-600">
+          {role === "doctor"
+            ? "Your account isn't a doctor account yet. You can add the doctor role from your account page."
+            : `You are signed in as a ${session.role}.`}
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <ButtonLink href={dashboardPath(session.view)}>Go to my dashboard</ButtonLink>
+          {role === "doctor" && <ButtonLink href="/account" variant="secondary">My account</ButtonLink>}
+        </div>
       </Container>
     );
   }

@@ -11,7 +11,8 @@ import { CancellationInfo } from "@/components/cancellation-info";
 import { ClosingNote } from "@/components/closing-note";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RequireRole } from "@/components/require-role";
-import { StatusBadge } from "@/components/status-badge";
+import { RescheduleDialog } from "@/components/reschedule-dialog";
+import { PaymentBadge, StatusBadge, TypeBadge } from "@/components/status-badge";
 import {
   Alert,
   Button,
@@ -41,7 +42,10 @@ const STATUS_FILTERS: { value: "" | AppointmentStatus; label: string }[] = [
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
   { value: "expired", label: "Expired" },
+  { value: "no_show", label: "Missed (no-show)" },
 ];
+
+const money = (v: string | null | undefined) => (v ? `Rs ${Number(v).toLocaleString("en-PK")}` : null);
 
 function AppointmentRow({
   appointment,
@@ -49,6 +53,8 @@ function AppointmentRow({
   highlighted,
   onChanged,
   onCancel,
+  assistant,
+  canPayments,
 }: {
   appointment: DoctorAppointment;
   now: number | null;
@@ -56,10 +62,16 @@ function AppointmentRow({
   highlighted: boolean;
   onChanged: () => void;
   onCancel: (a: DoctorAppointment) => void;
+  /** Working as the doctor's assistant: no medical details, no video call. */
+  assistant: boolean;
+  canPayments: boolean;
 }) {
   // Accept and complete can't be taken back (and tell the patient), and reopening a time lets
   // patients book it, so they're confirmed first.
-  const [confirming, setConfirming] = useState<"accept" | "complete" | "reopen" | "move" | "decline-move" | null>(null);
+  const [confirming, setConfirming] = useState<
+    "accept" | "complete" | "reopen" | "move" | "decline-move" | "no-show" | "paid" | "withdraw-offer" | null
+  >(null);
+  const [proposing, setProposing] = useState(false);
   const [declineNote, setDeclineNote] = useState("");
   const { status, slot } = appointment;
   const requested = appointment.requested_slot;
@@ -91,6 +103,34 @@ function AppointmentRow({
     onChanged();
   }
 
+  async function markNoShow() {
+    await api(`/appointments/${appointment.id}/no-show`, { method: "PATCH" });
+    setConfirming(null);
+    onChanged();
+  }
+
+  async function markPaid() {
+    await api(`/doctors/me/appointments/${appointment.id}/payment`, { method: "PATCH", body: { status: "paid" } });
+    setConfirming(null);
+    onChanged();
+  }
+
+  async function withdrawOffer() {
+    await api(`/appointments/${appointment.id}/reschedule/propose`, { method: "DELETE" });
+    setConfirming(null);
+    onChanged();
+  }
+
+  const offeredByMe = requested && appointment.reschedule_requested_by === "doctor";
+  const askedByPatient = requested && appointment.reschedule_requested_by !== "doctor";
+  const payment = appointment.payment;
+  const place =
+    appointment.consultation_type === "clinic"
+      ? appointment.practice?.facility?.name
+      : appointment.consultation_type === "audio"
+        ? "Audio call"
+        : "Video call";
+
   return (
     <Card className={highlighted ? "ring-2 ring-brand-600" : ""}>
       <div id={`appointment-${appointment.id}`} className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -100,13 +140,20 @@ function AppointmentRow({
               {appointment.patient.full_name ?? `Patient #${appointment.patient_id}`}
             </p>
             <StatusBadge status={status} />
+            <TypeBadge type={appointment.consultation_type} />
+            {payment && <PaymentBadge payment={payment} />}
           </div>
           {appointment.patient.booked_by && (
             <p className="text-sm text-slate-600">Booked by {appointment.patient.booked_by}</p>
           )}
           <p className="mt-1 text-slate-700">
             {formatDate(slot.date)} · {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
+            {place && <span className="text-slate-500"> · {place}</span>}
+            {money(appointment.fee) && <span className="text-slate-500"> · {money(appointment.fee)}</span>}
           </p>
+          {payment && payment.collector === "medconnect" && payment.status === "paid" && (
+            <p className="mt-1 text-sm text-emerald-700">Paid online to MedConnect{payment.settled_at ? " · settled with you" : " · held for you until settlement"}.</p>
+          )}
           {appointment.follow_up && (
             <p className="mt-1 text-sm font-medium text-violet-800">
               Follow-up of the {formatDate(appointment.follow_up.original_visit_date)} visit ·{" "}
@@ -119,13 +166,18 @@ function AppointmentRow({
               <span className="font-medium">Reason for visit:</span> {appointment.notes}
             </p>
           )}
-          {requested && (
+          {askedByPatient && (
             <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="move-request">
               <p>
                 The patient asked to move this to <span className="font-semibold">{requestedWhen}</span>. It stays at the current
                 time until you answer.
               </p>
               {appointment.reschedule_note && <p className="mt-1 break-words">Their note: {appointment.reschedule_note}</p>}
+            </div>
+          )}
+          {offeredByMe && (
+            <div className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="move-offer">
+              You offered <span className="font-semibold">{requestedWhen}</span>. Waiting for the patient to accept it or keep the current time.
             </div>
           )}
           <ClosingNote appointment={appointment} viewer="doctor" />
@@ -144,13 +196,22 @@ function AppointmentRow({
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-2">
-          {(appointment.history_access?.open || appointment.has_consultation) && (
+          {!assistant && (appointment.history_access?.open || appointment.has_consultation) && (
             <ButtonLink href={`/doctor/appointments/${appointment.id}`} variant="secondary">
               {appointment.history_access?.open ? "Patient history" : "Your consultation record"}
             </ButtonLink>
           )}
           {status === "pending" && <Button onClick={() => setConfirming("accept")}>Accept</Button>}
-          {requested && (
+          {offeredByMe && (
+            <Button variant="secondary" onClick={() => setConfirming("withdraw-offer")}>Withdraw the offer</Button>
+          )}
+          {(status === "pending" || status === "confirmed") && !requested && !started && (
+            <Button variant="secondary" onClick={() => setProposing(true)}>Offer another time</Button>
+          )}
+          {payment && payment.collector === "doctor" && payment.status === "pending" && status !== "cancelled" && (!assistant || canPayments) && (
+            <Button variant="secondary" onClick={() => setConfirming("paid")}>Mark fee paid</Button>
+          )}
+          {askedByPatient && (
             <>
               <Button onClick={() => setConfirming("move")}>Accept new time</Button>
               <Button variant="secondary" onClick={() => setConfirming("decline-move")}>
@@ -160,8 +221,13 @@ function AppointmentRow({
           )}
           {status === "confirmed" && (
             <>
-              {appointment.follow_up?.consultation_type !== "clinic" && (
-                <ButtonLink href={`/appointments/${appointment.id}/call`}>Join video call</ButtonLink>
+              {appointment.consultation_type !== "clinic" && !assistant && (
+                <ButtonLink href={`/appointments/${appointment.id}/call`}>
+                  {appointment.consultation_type === "audio" ? "Join audio call" : "Join video call"}
+                </ButtonLink>
+              )}
+              {started && (
+                <Button variant="secondary" onClick={() => setConfirming("no-show")}>Patient didn&apos;t come</Button>
               )}
               <Button
                 variant="secondary"
@@ -197,7 +263,10 @@ function AppointmentRow({
           <p>
             <span className="font-semibold text-ink">{patientName}</span> · <span className="font-semibold text-ink">{when}</span>
           </p>
-          <p>The patient will be notified that it&apos;s confirmed, and you&apos;ll both be able to join the video call.</p>
+          <p>
+            The patient will be notified that it&apos;s confirmed
+            {appointment.consultation_type === "clinic" ? "." : ", and you'll both be able to join the call."}
+          </p>
         </ConfirmDialog>
       )}
       {confirming === "complete" && (
@@ -257,6 +326,39 @@ function AppointmentRow({
           </Field>
         </ConfirmDialog>
       )}
+      {proposing && (
+        <RescheduleDialog
+          appointment={appointment}
+          doctorName=""
+          mode="doctor"
+          patientName={patientName}
+          onClose={() => setProposing(false)}
+          onDone={() => {
+            setProposing(false);
+            onChanged();
+          }}
+        />
+      )}
+      {confirming === "no-show" && (
+        <ConfirmDialog title="Mark as missed (no-show)?" confirmLabel="Mark as missed" busyLabel="Saving…" tone="danger"
+          onConfirm={markNoShow} onClose={() => setConfirming(null)}>
+          <p><span className="font-semibold text-ink">{patientName}</span> · <span className="font-semibold text-ink">{when}</span></p>
+          <p>The patient is told the appointment was missed. This can&apos;t be undone.</p>
+        </ConfirmDialog>
+      )}
+      {confirming === "paid" && payment && (
+        <ConfirmDialog title="Mark the fee as paid?" confirmLabel="Mark paid" busyLabel="Saving…"
+          onConfirm={markPaid} onClose={() => setConfirming(null)}>
+          <p>{money(payment.amount)} received in cash at the clinic from <span className="font-semibold text-ink">{patientName}</span>.</p>
+          <p>The patient gets a payment confirmation.</p>
+        </ConfirmDialog>
+      )}
+      {confirming === "withdraw-offer" && (
+        <ConfirmDialog title="Withdraw the time you offered?" confirmLabel="Withdraw offer" busyLabel="Withdrawing…" cancelLabel="Go back"
+          onConfirm={withdrawOffer} onClose={() => setConfirming(null)}>
+          <p>The appointment stays on <span className="font-semibold text-ink">{when}</span> and {requestedWhen} is released.</p>
+        </ConfirmDialog>
+      )}
       {confirming === "reopen" && (
         <ConfirmDialog
           title="Reopen this time for booking?"
@@ -276,7 +378,10 @@ function AppointmentRow({
 }
 
 function DoctorDashboard() {
-  const { displayName, profileLoaded } = useAuth();
+  const { displayName, profileLoaded, session } = useAuth();
+  const assistant = session?.view === "assistant";
+  const canPayments = !assistant || Boolean(session?.assistantFor?.can_manage_payments);
+  const [moveRequestsOnly, setMoveRequestsOnly] = useState(false);
   const now = useNow();
   const today = now !== null ? clinicNow(now).date : null;
 
@@ -306,7 +411,7 @@ function DoctorDashboard() {
     setDateFilter(focusDate && /^\d{4}-\d{2}-\d{2}$/.test(focusDate) ? focusDate : "");
   }
 
-  const listKey = `${statusFilter}|${dateFilter}|${version}|${liveTick}`;
+  const listKey = `${statusFilter}|${dateFilter}|${moveRequestsOnly}|${version}|${liveTick}`;
   const [list, setList] = useState<{ key: string; data?: DoctorAppointment[]; error?: string } | null>(null);
   const [overview, setOverview] = useState<DoctorAppointment[] | null>(null);
 
@@ -315,6 +420,7 @@ function DoctorDashboard() {
     const params = new URLSearchParams();
     if (statusFilter) params.set("status", statusFilter);
     if (dateFilter) params.set("date", dateFilter);
+    if (moveRequestsOnly) params.set("reschedule", "true");
     api<DoctorAppointment[]>(`/doctors/me/appointments${params.size ? `?${params}` : ""}`)
       .then((data) => !cancelled && setList({ key: listKey, data }))
       // A failed background refresh keeps the list already on screen (same filters only).
@@ -330,12 +436,13 @@ function DoctorDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [statusFilter, dateFilter, listKey]);
+  }, [statusFilter, dateFilter, moveRequestsOnly, listKey]);
 
   // The doctor's own profile (is the location set?) and rating, for the banner and tile.
   const [me, setMe] = useState<DoctorProfile | null>(null);
   const [reviews, setReviews] = useState<DoctorReviewPage | null>(null);
   useEffect(() => {
+    if (assistant) return; // the doctor's own profile and reviews aren't an assistant's
     let cancelled = false;
     api<DoctorProfile>("/doctors/me")
       .then((p) => !cancelled && setMe(p))
@@ -346,7 +453,7 @@ function DoctorDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [liveTick]);
+  }, [liveTick, assistant]);
 
   // Unfiltered "today and upcoming" view, for the summary tiles.
   useEffect(() => {
@@ -379,16 +486,22 @@ function DoctorDashboard() {
   return (
     <Container className="py-10">
       <PageHeader
-        title={displayName ? `Welcome, ${displayName}` : "Doctor dashboard"}
-        subtitle="Manage your appointment requests and consultations."
+        title={assistant ? `Appointments · ${session?.assistantFor?.doctor_name ?? "Doctor"}` : displayName ? `Welcome, ${displayName}` : "Doctor dashboard"}
+        subtitle={
+          assistant
+            ? "You're working as this doctor's assistant. Patients' reasons for visiting and their records stay with the doctor."
+            : "Manage your appointment requests and consultations."
+        }
         actions={
-          <ButtonLink href="/doctor/availability" variant="secondary">
-            Manage availability
-          </ButtonLink>
+          !assistant || session?.assistantFor?.can_manage_schedule ? (
+            <ButtonLink href="/doctor/availability" variant="secondary">
+              Manage availability
+            </ButtonLink>
+          ) : undefined
         }
       />
 
-      {profileLoaded && !displayName && !me && (
+      {!assistant && profileLoaded && !displayName && !me && (
         <div className="mt-6">
           <Alert tone="warning">
             Complete your profile so patients can find you.{" "}
@@ -401,14 +514,21 @@ function DoctorDashboard() {
 
       {me && <VerificationBanner profile={me} onChange={setMe} />}
 
-      {me && !me.city && me.verification_status === "verified" && (
+      {me && me.missing_fields.includes("practice") && (
         <div className="mt-6">
           <Alert tone="warning">
-            Add your city and area so patients searching in your city can find you. Until then you only appear when patients
-            don&apos;t filter by city.{" "}
-            <Link href="/doctor/profile" className="font-semibold underline">
-              Complete your location
+            Add where you see patients — a clinic, a hospital or online consultations — with your fees.{" "}
+            <Link href="/doctor/practices" className="font-semibold underline">
+              Clinics &amp; fees
             </Link>
+          </Alert>
+        </div>
+      )}
+      {me?.specialty_needs_update && (
+        <div className="mt-6">
+          <Alert tone="warning">
+            Please choose your specialty from MedConnect&apos;s list, so patients searching by specialty find you.{" "}
+            <Link href="/doctor/profile" className="font-semibold underline">Edit profile</Link>
           </Alert>
         </div>
       )}
@@ -424,7 +544,7 @@ function DoctorDashboard() {
             <p className="mt-1 text-3xl font-bold text-ink">{overview ? s.value : "–"}</p>
           </Card>
         ))}
-        <Link href="/doctor/reviews" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-700">
+        {!assistant && <Link href="/doctor/reviews" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-700">
           <Card className="h-full hover:border-brand-600">
             <p className="text-sm text-slate-600">Your rating</p>
             <p className="mt-1 text-3xl font-bold text-ink">
@@ -436,11 +556,11 @@ function DoctorDashboard() {
                 : "No reviews yet"}
             </p>
           </Card>
-        </Link>
+        </Link>}
       </div>
 
       <div className="mt-8 flex gap-2 border-b border-slate-200" role="tablist">
-        {(["appointments", "follow-ups"] as const).map((v) => (
+        {(assistant ? (["appointments"] as const) : (["appointments", "follow-ups"] as const)).map((v) => (
           <button
             key={v}
             role="tab"
@@ -482,6 +602,10 @@ function DoctorDashboard() {
                 <Input id="date-filter" type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
               </Field>
             </div>
+            <label className="flex items-center gap-2 text-sm text-ink sm:mt-8">
+              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={moveRequestsOnly} onChange={(e) => setMoveRequestsOnly(e.target.checked)} />
+              Requests to change the time only
+            </label>
             {filtered && (
               <Button
                 variant="ghost"
@@ -519,6 +643,8 @@ function DoctorDashboard() {
                 highlighted={a.id === focusId}
                 onChanged={refresh}
                 onCancel={setCancelling}
+                assistant={assistant}
+                canPayments={canPayments}
               />
             ))}
           </div>
@@ -541,7 +667,7 @@ function DoctorDashboard() {
 
 export default function DoctorPage() {
   return (
-    <RequireRole role="doctor">
+    <RequireRole role="doctor" allowAssistant>
       <Suspense fallback={<PageLoading />}>
         <DoctorDashboard />
       </Suspense>

@@ -72,6 +72,19 @@ export function RatingSummaryView({ summary }: { summary: RatingSummary }) {
           {summary.count} review{summary.count === 1 ? "" : "s"}
         </p>
       </div>
+      {(summary.communication || summary.clinic || summary.waiting) && (
+        <dl className="shrink-0 space-y-1 text-sm sm:order-last sm:w-48">
+          {([["Communication", summary.communication], ["Clinic", summary.clinic], ["Waiting time", summary.waiting]] as const).map(
+            ([label, score]) =>
+              score ? (
+                <div key={label} className="flex items-center justify-between gap-2">
+                  <dt className="text-slate-600">{label}</dt>
+                  <dd className="font-semibold text-ink">★ {score.average.toFixed(1)}</dd>
+                </div>
+              ) : null,
+          )}
+        </dl>
+      )}
       <ul className="min-w-0 flex-1 space-y-1.5" aria-label="Rating breakdown">
         {summary.breakdown.map((b) => (
           <li key={b.stars} className="flex items-center gap-2 text-sm">
@@ -88,14 +101,30 @@ export function RatingSummaryView({ summary }: { summary: RatingSummary }) {
 }
 
 /** 1–5 star picker: a radio group, so it works with the keyboard (arrow keys) too. */
-export function StarPicker({ value, onChange, disabled }: { value: number; onChange: (v: number) => void; disabled?: boolean }) {
+export function StarPicker({
+  value,
+  onChange,
+  disabled,
+  name = "rating",
+  label = "Your rating",
+  required = true,
+  size = 32,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  disabled?: boolean;
+  name?: string;
+  label?: string;
+  required?: boolean;
+  size?: number;
+}) {
   const labels = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
   return (
     <fieldset disabled={disabled}>
-      <legend className="text-sm font-medium text-ink">
-        Your rating <span className="text-red-600">*</span>
+      <legend className={required ? "text-sm font-medium text-ink" : "sr-only"}>
+        {label} {required && <span className="text-red-600">*</span>}
       </legend>
-      <div className="mt-2 flex items-center gap-1">
+      <div className={`${required ? "mt-2" : ""} flex items-center gap-1`}>
         {[1, 2, 3, 4, 5].map((n) => (
           <label
             key={n}
@@ -103,19 +132,21 @@ export function StarPicker({ value, onChange, disabled }: { value: number; onCha
           >
             <input
               type="radio"
-              name="rating"
+              name={name}
               value={n}
               checked={value === n}
               onChange={() => onChange(n)}
               className="sr-only"
               aria-label={`${n} star${n > 1 ? "s" : ""}: ${labels[n]}`}
             />
-            <Star fill={value >= n ? 1 : 0} size={32} />
+            <Star fill={value >= n ? 1 : 0} size={size} />
           </label>
         ))}
-        <span className="ml-2 text-sm text-slate-600" aria-live="polite">
-          {value ? labels[value] : "Choose 1 to 5 stars"}
-        </span>
+        {required && (
+          <span className="ml-2 text-sm text-slate-600" aria-live="polite">
+            {value ? labels[value] : "Choose 1 to 5 stars"}
+          </span>
+        )}
       </div>
     </fieldset>
   );

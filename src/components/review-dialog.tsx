@@ -56,6 +56,10 @@ export function ReviewDialog({
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [comment, setComment] = useState(existing?.comment ?? "");
   const [anonymous, setAnonymous] = useState(existing?.is_anonymous ?? false);
+  const [communication, setCommunication] = useState(existing?.rating_communication ?? 0);
+  const [clinic, setClinic] = useState(existing?.rating_clinic ?? 0);
+  const [waiting, setWaiting] = useState(existing?.rating_waiting ?? 0);
+  const clinicVisit = appointment.consultation_type === "clinic";
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<OwnReview | null>(null);
@@ -63,8 +67,8 @@ export function ReviewDialog({
   const panel = useRef<HTMLDivElement>(null);
   useFocusTrap(panel);
   // Closing with a rating or words not yet posted asks "Discard your changes?" first.
-  const [initialValues] = useState(() => JSON.stringify([rating, comment, anonymous]));
-  const dirty = editable && !saved && JSON.stringify([rating, comment, anonymous]) !== initialValues;
+  const [initialValues] = useState(() => JSON.stringify([rating, comment, anonymous, communication, clinic, waiting]));
+  const dirty = editable && !saved && JSON.stringify([rating, comment, anonymous, communication, clinic, waiting]) !== initialValues;
   const { requestClose, discardDialog, asking } = useDiscardConfirm(dirty, onClose);
   const closeRef = useRef(requestClose);
   const blockedRef = useRef(false);
@@ -93,7 +97,11 @@ export function ReviewDialog({
     setSaving(true);
     setError(null);
     try {
-      const body = { rating, comment: comment.trim() || null, is_anonymous: anonymous };
+      const body = {
+        rating, comment: comment.trim() || null, is_anonymous: anonymous,
+        rating_communication: communication || null, rating_waiting: waiting || null,
+        rating_clinic: clinicVisit ? clinic || null : null,
+      };
       const review = await api<OwnReview>(`/appointments/${appointment.id}/review`, {
         method: existing ? "PUT" : "POST",
         body,
@@ -148,6 +156,12 @@ export function ReviewDialog({
           ) : editable ? (
             <form onSubmit={submit} className="mt-5 space-y-5">
               <StarPicker value={rating} onChange={setRating} disabled={saving} />
+              <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+                <legend className="px-1 text-sm font-medium text-ink">More detail (optional)</legend>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>How well the doctor explained and listened</span><StarPicker name="rating-communication" label="Communication" required={false} size={22} value={communication} onChange={setCommunication} disabled={saving} /></div>
+                {clinicVisit && <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>The clinic (cleanliness, staff)</span><StarPicker name="rating-clinic" label="Clinic" required={false} size={22} value={clinic} onChange={setClinic} disabled={saving} /></div>}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Waiting time</span><StarPicker name="rating-waiting" label="Waiting time" required={false} size={22} value={waiting} onChange={setWaiting} disabled={saving} /></div>
+              </fieldset>
               <Field label="Your comments (optional)" htmlFor="review-comment" hint={`${comment.length}/${COMMENT_MAX}`}>
                 <Textarea
                   id="review-comment"

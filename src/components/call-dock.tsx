@@ -111,7 +111,9 @@ export default function CallDock({
   full,
   onLeaveRequest,
   onEnded,
+  audioOnly = false,
 }: {
+  audioOnly?: boolean;
   appointmentId: number;
   token: string;
   serverUrl: string;
@@ -146,7 +148,7 @@ export default function CallDock({
         token={token}
         serverUrl={serverUrl}
         connect
-        video
+        video={!audioOnly}
         audio
         data-lk-theme="default"
         onConnected={() => {
