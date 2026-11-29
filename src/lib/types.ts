@@ -1174,3 +1174,85 @@ export interface HomeSections {
   available_today: DoctorPublic[];
   online_now: DoctorPublic[];
 }
+
+/** The AI scribe on one appointment (GET /appointments/{id}/scribe). */
+export type ScribeStatus = "consented" | "recording" | "queued" | "processing" | "ready" | "failed";
+
+export interface ScribeState {
+  appointment_id: number;
+  /** Switched on for this appointment's doctor, and a call (not an in-clinic visit). */
+  available: boolean;
+  side: "doctor" | "patient";
+  /** The patient has allowed recording. */
+  consent: boolean;
+  /** null: no session (not allowed yet, or deleted). */
+  status: ScribeStatus | null;
+  started_at: string | null;
+  stopped_at: string | null;
+  chunks_received: number;
+  max_seconds: number;
+  chunk_seconds: number;
+}
+
+export interface ScribeSegment {
+  seg_id: string;
+  speaker: "doctor" | "patient" | "unknown";
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  low_confidence: boolean;
+}
+
+export type ScribeField =
+  | "summary"
+  | "chief_complaint"
+  | "hpi"
+  | "relevant_history"
+  | "medications"
+  | "allergies"
+  | "assessment"
+  | "plan"
+  | "follow_up";
+
+export interface ScribeItem {
+  id: number;
+  field: ScribeField;
+  text: string;
+  seg_ids: string[];
+  /** Every cited transcript line exists (and the doctor said it, for assessment/plan/follow-up). */
+  supported: boolean;
+  decision: "pending" | "accepted" | "edited" | "rejected";
+  edited_text: string | null;
+}
+
+export interface ScribeFlag {
+  id: number;
+  rule_id: string;
+  category: string;
+  /** The one sentence kept after the transcript is deleted. */
+  quote: string;
+  speaker: string;
+  at_ms: number;
+  seg_ids: string[];
+  labels: string[];
+  low_confidence: boolean;
+  status: "candidate" | "acknowledged" | "dismissed";
+  note: string | null;
+}
+
+/** GET /appointments/{id}/scribe/notes — the AI notes for the doctor's review. */
+export interface ScribeNotes {
+  appointment_id: number;
+  status: ScribeStatus | null;
+  error: string | null;
+  review_status: "pending_clinician_review" | "reviewed";
+  reviewed_at: string | null;
+  asr_model: string | null;
+  note_model: string | null;
+  rules_version: string | null;
+  items: ScribeItem[];
+  flags: ScribeFlag[];
+  segments: ScribeSegment[];
+  transcript_deleted: boolean;
+  coverage_note: string;
+}

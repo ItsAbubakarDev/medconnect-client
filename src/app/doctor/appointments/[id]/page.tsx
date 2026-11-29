@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { ConsultationForm } from "@/components/health/consultation-form";
+import { ScribeNotesPanel } from "@/components/scribe-notes";
 import { PrescriptionEditor } from "@/components/prescription/prescription-editor";
 import { FileViewer, callFileUrls, doctorFileUrls, ownPrescriptionUrls } from "@/components/health/file-viewer";
 import type { FileUrls } from "@/components/health/file-viewer";
@@ -258,6 +259,7 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
               empty={<EmptyState title="The patient hasn't shared any documents" />}
             />
           )}
+          {tab === "consultation" && <ScribeNotesPanel appointmentId={appointmentId} />}
           {tab === "consultation" && (
             <PrescriptionEditor
               appointmentId={appointmentId}

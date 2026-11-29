@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { CallConference } from "./call-conference";
+import { CallScribe } from "./call-scribe";
 
 /** Why the call ended (and whether rejoining makes sense), or null if we hung up ourselves. */
 function ended(reason?: DisconnectReason): { text: string; canRejoin: boolean } | null {
@@ -170,6 +171,8 @@ export default function CallDock({
         }
         style={full ? { height: "auto", background: "transparent" } : { height: "auto" }}
       >
+        {/* AI notes: the same element in both sizes, so a recording isn't cut by minimising. */}
+        <CallScribe appointmentId={appointmentId} full={full} />
         {/* Kept mounted while minimised, so the chat and layout survive. It's moved off-screen
             at a normal size rather than display:none — a zero-size grid confuses LiveKit's layout. */}
         <div
