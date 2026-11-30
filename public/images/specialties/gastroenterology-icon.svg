@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="body" cx="0.38" cy="0.32" r="0.78">
+      <stop offset="0" stop-color="#ffc2c9"/>
+      <stop offset="0.45" stop-color="#ff7d93"/>
+      <stop offset="1" stop-color="#d2386a"/>
+    </radialGradient>
+    <linearGradient id="tube" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e0507a"/>
+      <stop offset="0.45" stop-color="#ff9aac"/>
+      <stop offset="1" stop-color="#d23f6c"/>
+    </linearGradient>
+    <linearGradient id="duo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff9aac"/>
+      <stop offset="1" stop-color="#cf3a68"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <clipPath id="clip"><path d="M120 66
+           C136 44 178 38 204 66
+           C230 94 230 150 206 184
+           C182 218 130 230 94 214
+           C80 208 70 200 62 190
+           C56 182 56 172 64 166
+           C72 160 84 166 96 166
+           C116 166 130 150 130 128
+           C130 110 120 96 116 84
+           C114 76 116 70 120 66 Z"/></clipPath>
+  </defs>
+  <!-- oesophagus -->
+  <path d="M118 14 C118 10 140 10 140 14 L138 70 L120 74 Z" fill="url(#tube)"/>
+  <ellipse cx="129" cy="14" rx="11" ry="4" fill="#b92f5b"/>
+  <!-- duodenum -->
+  <path d="M58 176 C44 182 34 192 30 210 C28 218 40 222 44 214 C48 200 56 194 68 190 Z" fill="url(#duo)"/>
+  <!-- stomach -->
+  <path d="M120 66
+           C136 44 178 38 204 66
+           C230 94 230 150 206 184
+           C182 218 130 230 94 214
+           C80 208 70 200 62 190
+           C56 182 56 172 64 166
+           C72 160 84 166 96 166
+           C116 166 130 150 130 128
+           C130 110 120 96 116 84
+           C114 76 116 70 120 66 Z" fill="url(#body)"/>
+  <!-- folds -->
+  <path d="M150 92 C176 96 194 118 196 148" fill="none" stroke="#ffd0d6" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+  <path d="M146 120 C166 126 178 146 176 172" fill="none" stroke="#ffd0d6" stroke-width="6" stroke-linecap="round" opacity=".6"/>
+  <path d="M112 186 C132 196 156 194 172 184" fill="none" stroke="#c42f61" stroke-width="5" stroke-linecap="round" opacity=".45"/>
+  <!-- inner shading on lesser curve -->
+  <g clip-path="url(#clip)"><path d="M122 84 C134 112 134 150 104 166" fill="none" stroke="#b72d5c" stroke-width="12" stroke-linecap="round" opacity=".35" filter="url(#soft)"/></g>
+  <!-- gloss -->
+  <ellipse cx="170" cy="74" rx="24" ry="12" transform="rotate(28 170 74)" fill="url(#shine)"/>
+  <ellipse cx="132" cy="36" rx="4" ry="12" fill="#ffffff" opacity=".55"/>
+</svg>

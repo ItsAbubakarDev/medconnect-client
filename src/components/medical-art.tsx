@@ -5,26 +5,26 @@ import { cx, focusRing } from "./ui/cx";
 
 /*
  * Pictures for the home page's specialty and condition circles.
- * Specialties use square photos or centred 3D icons on a transparent square (public/images/specialties;
- * the circle's teal gradient shows behind the icons), conditions use illustrations on a
- * transparent background (public/images/conditions); sources are listed in public/images/CREDITS.md.
+ * Specialties use 3D icons centred on a transparent square (public/images/specialties; the circle's
+ * teal gradient shows behind them), conditions use illustrations on a transparent background
+ * (public/images/conditions); sources are listed in public/images/CREDITS.md.
  * Matching is by keyword, so specialties or conditions an admin adds later still get a picture;
- * anything unknown falls back to a general-physician photo or the "feeling unwell" illustration.
+ * anything unknown falls back to the stethoscope icon or the "feeling unwell" illustration.
  */
 type Art = string;
 
 const SPECIALTY_ART: [RegExp, Art][] = [
   [/cardio|heart/i, "cardiology-icon"],
-  [/derma|skin|hair|cosmetolog/i, "dermatology"],
+  [/derma|skin|hair|cosmetolog/i, "dermatology-acne-girl"],
   [/pediatr|paediatr|child|neonat/i, "pediatrics-icon"],
   [/gyn|obstet|women|fertil|matern/i, "gynecology-icon"],
   [/dent|tooth|oral|orthodont/i, "dentistry-icon"],
   [/ortho|bone|joint|spine|rheumat|physio|sports/i, "orthopedics-icon"],
   [/\bent\b|ear|nose|throat|audio/i, "ent-icon"],
-  [/psych|mental|counsel/i, "psychiatry"],
+  [/psych|mental|counsel/i, "psychiatry-meditation"],
   [/neuro|brain/i, "neurology-icon"],
-  [/eye|ophthal|optom|vision/i, "eye"],
-  [/gastro|liver|hepat|digest|stomach/i, "gastroenterology"],
+  [/eye|ophthal|optom|vision/i, "eye-icon"],
+  [/gastro|liver|hepat|digest|stomach/i, "gastroenterology-icon"],
 ];
 
 const CONDITION_ART: [RegExp, Art][] = [
@@ -40,7 +40,7 @@ function pick(rules: [RegExp, Art][], name: string | null | undefined, fallback:
   return (name && rules.find(([re]) => re.test(name))?.[1]) || fallback;
 }
 
-export const specialtyArt = (name: string | null | undefined) => `/images/specialties/${pick(SPECIALTY_ART, name, "general")}.webp`;
+export const specialtyArt = (name: string | null | undefined) => `/images/specialties/${pick(SPECIALTY_ART, name, "general-icon")}.webp`;
 export const conditionArt = (name: string | null | undefined) => `/images/conditions/${pick(CONDITION_ART, name, "fever")}.webp`;
 
 /*

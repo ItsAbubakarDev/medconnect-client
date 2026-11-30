@@ -234,6 +234,10 @@ async function main() {
       await page.getByText("Online fees MedConnect holds for you").waitFor();
       check("payments page", true);
       await context.close();
+      // Switch off the test clinic so repeated runs don't hit the 10-clinic limit.
+      const dtokClean = (await api("/auth/login", { method: "POST", body: { identifier: DOCTOR.email, password: DOCTOR.password } })).json.access_token;
+      const added = ((await api("/doctors/me/practices", { token: dtokClean })).json ?? []).filter((p) => p.facility?.name === clinicName);
+      for (const p of added) await api(`/doctors/me/practices/${p.id}`, { method: "PATCH", token: dtokClean, body: { is_active: false } });
     }
 
     console.log("\n== patient answers the offer (phone)");
@@ -272,6 +276,8 @@ async function main() {
       check("…the doctor's profile page is refused", (await page.getByText("Only the doctor can open this page").count()) > 0);
       await page.screenshot({ path: `${SHOTS}/desktop-assistant.png` });
       await context.close();
+      // Remove the test assistant so repeated runs don't hit the 10-assistant limit.
+      if (inv.json?.id) await api(`/doctors/me/assistants/${inv.json.id}`, { method: "DELETE", token: dtok });
     }
   } finally {
     await browser.close();

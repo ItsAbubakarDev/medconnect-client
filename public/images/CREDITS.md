@@ -17,20 +17,17 @@ Illustrations (hero shapes, how-it-works, empty states, 404) are original inline
 ## Home page specialty and condition circles
 
 Which picture each specialty or condition gets is decided by keyword in
-`src/components/medical-art.tsx`. Unknown specialties fall back to `specialties/general.webp`,
+`src/components/medical-art.tsx`. Unknown specialties fall back to `specialties/general-icon.webp`,
 unknown conditions to `conditions/fever.webp`. To swap a picture, replace the file with one of the
-same name: specialties are square photos or icons on a transparent square, conditions are square images on a transparent background.
+same name: specialties are icons centred on a transparent square, conditions are square images on a transparent background.
 
 ### Specialties (`specialties/*.webp`, 320px squares)
 
 | File | Source | Licence |
 | --- | --- | --- |
-| general.webp | https://www.pexels.com/photo/5998477/ | Pexels License |
-| psychiatry.webp | https://www.pexels.com/photo/7176321/ | Pexels License |
-| cardiology-icon, pediatrics-icon, gynecology-icon, dentistry-icon, ent-icon, orthopedics-icon, neurology-icon | Microsoft Fluent Emoji 3D (https://github.com/microsoft/fluentui-emoji), centred on a transparent square | MIT |
-| dermatology.webp | Supplied by the project owner (facial laser treatment photo) | **Unknown: confirm before public launch** |
-| eye.webp | Supplied by the project owner (eye test photo) | **Unknown: confirm before public launch** |
-| gastroenterology.webp | Supplied by the project owner (3D digestive system render) | **Unknown: confirm before public launch** |
+| cardiology-icon, pediatrics-icon, gynecology-icon, dentistry-icon, ent-icon, orthopedics-icon, neurology-icon, general-icon, eye-icon, psychiatry-meditation | Microsoft Fluent Emoji 3D (https://github.com/microsoft/fluentui-emoji), centred on a transparent square | MIT |
+| dermatology-acne-girl.webp | Supplied by the project owner (girl with acne illustration), cropped to its circle | **Unknown: confirm before public launch** |
+| gastroenterology-icon.webp | Original stomach drawing made for MedConnect in the same 3D style; editable SVG source sits next to it | Yours |
 
 ### Conditions (`conditions/*.webp`)
 
