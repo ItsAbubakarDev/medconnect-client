@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 680">
+  <!-- test strip -->
+  <rect x="236" y="112" width="44" height="120" rx="6" fill="#f3f4f6" stroke="#d6dbe2" stroke-width="4"/>
+  <rect x="244" y="118" width="28" height="18" rx="4" fill="#f3c6cc"/>
+  <!-- meter -->
+  <rect x="120" y="200" width="276" height="400" rx="58" fill="#1a9e95"/>
+  <rect x="120" y="200" width="276" height="400" rx="58" fill="none" stroke="#14857d" stroke-width="10"/>
+  <path d="M150 260 C150 228 172 214 200 214 L330 214" fill="none" stroke="#5cc4bb" stroke-width="10" stroke-linecap="round"/>
+  <rect x="156" y="250" width="204" height="160" rx="22" fill="#e9f8f5"/>
+  <text x="258" y="352" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="76" fill="#14403c">112</text>
+  <text x="258" y="390" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#3a6c67">mg/dL</text>
+  <circle cx="204" cy="486" r="30" fill="#e9f8f5"/>
+  <circle cx="312" cy="486" r="30" fill="#e9f8f5"/>
+  <rect x="226" y="540" width="64" height="16" rx="8" fill="#14857d"/>
+  <!-- hand with pricked finger -->
+  <path d="M680 70 L560 70 C520 70 500 96 496 128 L496 236 C496 270 520 290 556 290 L680 290 Z" fill="#c8102e"/>
+  <path d="M600 92 L470 92 C452 92 444 104 444 116 L444 120 L324 120 C296 120 282 138 282 158 C282 178 296 196 324 196 L444 196 L444 262 C444 288 470 300 500 300 L600 300 Z" fill="#f6ab8b"/>
+  <path d="M300 136 C292 148 292 168 300 178" fill="none" stroke="#fde2d5" stroke-width="10" stroke-linecap="round"/>
+  <path d="M444 196 L500 196 M444 236 L500 236 M444 158 L470 158" stroke="#e08a6f" stroke-width="7" stroke-linecap="round"/>
+  <!-- blood drop -->
+  <path d="M316 196 C316 196 290 226 290 244 C290 260 302 270 316 270 C330 270 342 260 342 244 C342 226 316 196 316 196 Z" fill="#d7263d"/>
+  <ellipse cx="306" cy="246" rx="5" ry="9" fill="#f6909c"/>
+  <!-- sparkles -->
+  <path d="M520 420 L532 448 L560 460 L532 472 L520 500 L508 472 L480 460 L508 448 Z" fill="#f7c948"/>
+  <path d="M470 540 L477 556 L493 563 L477 570 L470 586 L463 570 L447 563 L463 556 Z" fill="#f7c948"/>
+</svg>

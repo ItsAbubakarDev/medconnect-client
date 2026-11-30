@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ArrowRight, Building2, CalendarClock, ChevronRight, MapPin, Search, Stethoscope, Syringe, UserRoundSearch } from "lucide-react";
+import { Activity, ArrowRight, Building2, CalendarClock, MapPin, Search, Stethoscope, Syringe, UserRoundSearch } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
@@ -10,7 +10,7 @@ import type { DoctorPublic, HomeSections } from "@/lib/types";
 
 import { DoctorPhoto, NextAvailableLine, VerifiedBadge } from "./doctor-card";
 import { RatingBadge } from "./rating";
-import { SpecialtyIcon } from "./specialty-icons";
+import { TopicCircle, conditionArt, specialtyArt } from "./medical-art";
 import { Badge, Button, Card, Chip, Container, ErrorState, ScrollRow, SectionHeading, Skeleton, cx, focusRing } from "./ui";
 
 /** The eight ways into the same search (brief §4.2). */
@@ -150,51 +150,42 @@ export function HomeSectionsView() {
   return (
     <Container className="section-y">
       <section>
-        <SectionHeading title="Find doctors by specialty" subtitle="The specialties patients look for most." size="lg" more={{ href: "/specialties", label: "All specialties" }} />
-        <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <SectionHeading title="Find doctors by specialty" more={{ href: "/specialties", label: "View all" }} />
+        <ul className="mt-6 grid grid-cols-3 gap-x-3 gap-y-6 md:grid-cols-6">
           {data.top_specialties.map((s) => (
             <li key={s.slug}>
-              <Link
-                href={`/doctors?specialty=${encodeURIComponent(s.name)}`}
-                className={cx(
-                  "group flex h-full items-center gap-3 rounded-card border border-line bg-surface p-3.5 shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-raised",
-                  focusRing,
-                )}
-              >
-                <SpecialtyIcon name={s.name} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold leading-snug text-ink">{s.name}</span>
-                  <span className="mt-0.5 line-clamp-1 text-xs text-slate-500">{s.description ?? `${s.doctor_count} doctors`}</span>
-                </span>
-                <ChevronRight className="hidden size-4 shrink-0 text-slate-300 transition-colors group-hover:text-brand-600 sm:block" aria-hidden />
-              </Link>
+              <TopicCircle href={`/doctors?specialty=${encodeURIComponent(s.name)}`} label={s.name} image={specialtyArt(s.name)} />
             </li>
           ))}
         </ul>
       </section>
 
-      <div className="mt-12 grid gap-8 lg:grid-cols-2">
-        <section>
-          <SectionHeading title="Common symptoms" subtitle="Not sure who to see? Start here." more={{ href: "/symptoms", label: "All symptoms" }} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            {data.common_symptoms.map((s) => (
-              <Chip key={s.slug} href={`/doctors?symptom=${s.slug}`}>
-                {s.name}
-              </Chip>
-            ))}
-          </div>
+      {data.popular_conditions.length > 0 && (
+        <section className="mt-12">
+          <SectionHeading title="Search doctors by condition" more={{ href: "/conditions", label: "View all" }} />
+          <ul className="mt-6 grid grid-cols-3 gap-x-3 gap-y-6 md:grid-cols-6">
+            {data.popular_conditions.slice(0, 6).map((c) => {
+              const short = c.name.replace(/\s*\(.*\)\s*$/, "");
+              return (
+                <li key={c.slug}>
+                  <TopicCircle href={`/doctors?condition=${c.slug}`} label={short} fullLabel={c.name} image={conditionArt(c.name)} tone="soft" />
+                </li>
+              );
+            })}
+          </ul>
         </section>
-        <section>
-          <SectionHeading title="Popular conditions" subtitle="Doctors who treat these every day." more={{ href: "/conditions", label: "All conditions" }} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            {data.popular_conditions.map((c) => (
-              <Chip key={c.slug} href={`/doctors?condition=${c.slug}`}>
-                {c.name}
-              </Chip>
-            ))}
-          </div>
-        </section>
-      </div>
+      )}
+
+      <section className="mt-12">
+        <SectionHeading title="Common symptoms" subtitle="Not sure who to see? Start here." more={{ href: "/symptoms", label: "All symptoms" }} />
+        <div className="mt-4 flex flex-wrap gap-2">
+          {data.common_symptoms.map((s) => (
+            <Chip key={s.slug} href={`/doctors?symptom=${s.slug}`}>
+              {s.name}
+            </Chip>
+          ))}
+        </div>
+      </section>
 
       <DoctorRow title="Highly rated doctors" subtitle="Rated by patients after their visits." doctors={data.highly_rated} more="/doctors?sort=rating&min_rating=4" />
       <DoctorRow title="Available today" subtitle="Doctors with an open slot today." doctors={data.available_today} more="/doctors?available=today&sort=earliest" />

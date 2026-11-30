@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 680">
+  <!-- shirt -->
+  <path d="M90 680 C94 548 186 468 330 466 C474 468 566 548 570 680 Z" fill="#f08a24"/>
+  <path d="M272 470 C290 510 370 510 388 470" fill="none" stroke="#c96b12" stroke-width="12" stroke-linecap="round"/>
+  <!-- neck -->
+  <rect x="286" y="350" width="88" height="140" rx="34" fill="#f6ab8b"/>
+  <path d="M286 392 C310 420 350 420 374 392 L374 360 L286 360 Z" fill="#e8937a"/>
+  <!-- rash spots -->
+  <circle cx="312" cy="444" r="8" fill="#e0475a"/>
+  <circle cx="346" cy="432" r="6" fill="#e0475a"/>
+  <circle cx="330" cy="460" r="5" fill="#e0475a"/>
+  <!-- ears and face -->
+  <ellipse cx="226" cy="278" rx="20" ry="30" fill="#f2a084"/>
+  <ellipse cx="434" cy="278" rx="20" ry="30" fill="#f2a084"/>
+  <ellipse cx="330" cy="266" rx="106" ry="124" fill="#f6ab8b"/>
+  <!-- short hair -->
+  <path d="M222 250 C206 150 270 96 340 98 C412 100 462 146 440 240 C430 200 410 178 384 172 C360 192 300 196 268 176 C246 192 230 216 222 250 Z" fill="#111111"/>
+  <!-- tired eyes -->
+  <path d="M276 266 C286 276 304 276 314 266" fill="none" stroke="#1d1d1d" stroke-width="9" stroke-linecap="round"/>
+  <path d="M346 266 C356 276 374 276 384 266" fill="none" stroke="#1d1d1d" stroke-width="9" stroke-linecap="round"/>
+  <path d="M272 236 L312 244 M388 236 L348 244" stroke="#111111" stroke-width="9" stroke-linecap="round"/>
+  <ellipse cx="266" cy="306" rx="24" ry="13" fill="#e2725b" opacity=".6"/>
+  <ellipse cx="394" cy="306" rx="24" ry="13" fill="#e2725b" opacity=".6"/>
+  <path d="M330 268 C324 290 320 300 334 302" fill="none" stroke="#d4836a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M304 340 C320 330 340 330 356 340" fill="none" stroke="#a84b3c" stroke-width="8" stroke-linecap="round"/>
+  <!-- sweat -->
+  <path d="M426 170 C426 170 408 194 408 206 C408 216 416 222 426 222 C436 222 444 216 444 206 C444 194 426 170 426 170 Z" fill="#f4d3c6"/>
+  <path d="M456 212 C456 212 444 228 444 236 C444 243 450 248 456 248 C462 248 468 243 468 236 C468 228 456 212 456 212 Z" fill="#f4d3c6"/>
+  <!-- mosquito -->
+  <g transform="translate(520 330) rotate(-24)">
+    <ellipse cx="-30" cy="-46" rx="58" ry="22" transform="rotate(-38 -30 -46)" fill="#d6ecfa" opacity=".9" stroke="#9ccbe8" stroke-width="4"/>
+    <ellipse cx="22" cy="-50" rx="58" ry="22" transform="rotate(-62 22 -50)" fill="#e6f4fc" opacity=".9" stroke="#9ccbe8" stroke-width="4"/>
+    <path d="M-10 6 L-60 60 L-74 92 M6 10 L-12 78 L-16 112 M20 6 L40 70 L58 98 M-22 0 L-86 22 L-110 50 M30 0 L84 30 L100 60 M10 -6 L60 -10 L96 4" fill="none" stroke="#3a2e27" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="66" cy="10" rx="58" ry="20" transform="rotate(14 66 10)" fill="#3a2e27"/>
+    <path d="M44 -8 L40 26 M70 -4 L66 30 M96 2 L92 32" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="0" cy="0" r="24" fill="#4a3b32"/>
+    <circle cx="-30" cy="6" r="15" fill="#4a3b32"/>
+    <circle cx="-36" cy="2" r="4" fill="#ffffff"/>
+    <path d="M-42 12 L-110 40" stroke="#3a2e27" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

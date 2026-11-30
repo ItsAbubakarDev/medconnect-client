@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 680">
+  <!-- long hair behind -->
+  <path d="M212 270 C196 140 280 78 345 78 C425 78 492 140 474 280 L488 470 C450 500 410 492 386 478 L300 478 C272 494 226 500 196 470 Z" fill="#2b1d16"/>
+  <!-- shirt -->
+  <path d="M96 680 C100 548 190 468 340 466 C490 468 580 548 584 680 Z" fill="#2e86c1"/>
+  <path d="M290 468 L340 540 L390 468 Z" fill="#f6ab8b"/>
+  <path d="M276 470 L340 556 L404 470" fill="none" stroke="#1f6c9e" stroke-width="12" stroke-linejoin="round"/>
+  <!-- neck -->
+  <rect x="296" y="350" width="88" height="140" rx="34" fill="#f6ab8b"/>
+  <path d="M296 392 C320 420 360 420 384 392 L384 360 L296 360 Z" fill="#e8937a"/>
+  <!-- ears -->
+  <ellipse cx="236" cy="282" rx="20" ry="30" fill="#f2a084"/>
+  <ellipse cx="444" cy="282" rx="20" ry="30" fill="#f2a084"/>
+  <!-- face -->
+  <ellipse cx="340" cy="268" rx="106" ry="124" fill="#f6ab8b"/>
+  <!-- fringe -->
+  <path d="M232 250 C226 150 296 112 346 112 C408 112 456 152 450 248 C430 196 392 166 344 168 C300 170 262 196 232 250 Z" fill="#2b1d16"/>
+  <!-- worried brows and eyes -->
+  <path d="M276 236 L316 228" stroke="#2b1d16" stroke-width="9" stroke-linecap="round"/>
+  <path d="M364 228 L404 236" stroke="#2b1d16" stroke-width="9" stroke-linecap="round"/>
+  <ellipse cx="300" cy="266" rx="9" ry="12" fill="#1d1d1d"/>
+  <ellipse cx="380" cy="266" rx="9" ry="12" fill="#1d1d1d"/>
+  <ellipse cx="272" cy="310" rx="22" ry="12" fill="#e2725b" opacity=".55"/>
+  <ellipse cx="408" cy="310" rx="22" ry="12" fill="#e2725b" opacity=".55"/>
+  <path d="M340 270 C334 292 330 302 344 304" fill="none" stroke="#d4836a" stroke-width="7" stroke-linecap="round"/>
+  <!-- arm and hand holding the inhaler -->
+  <path d="M560 680 C560 600 540 520 470 450 L420 420 L392 470 L440 520 C470 560 480 620 478 680 Z" fill="#256f9f"/>
+  <rect x="352" y="300" width="64" height="86" rx="16" fill="#2b7be4"/>
+  <rect x="368" y="236" width="34" height="78" rx="10" fill="#e9eef5"/>
+  <rect x="368" y="236" width="34" height="16" rx="6" fill="#c9d3e0"/>
+  <rect x="318" y="322" width="50" height="34" rx="9" fill="#1d5fc0"/>
+  <path d="M398 330 C440 330 456 360 452 392 C448 430 420 446 392 440 C372 436 360 420 362 404 L362 372 C362 350 376 330 398 330 Z" fill="#f6ab8b"/>
+  <path d="M370 372 L420 372 M370 394 L424 394 M374 416 L420 416" stroke="#e08a6f" stroke-width="6" stroke-linecap="round"/>
+  <!-- puffs -->
+  <circle cx="290" cy="340" r="10" fill="#bfe3f7"/>
+  <circle cx="266" cy="352" r="14" fill="#bfe3f7"/>
+  <circle cx="238" cy="342" r="9" fill="#bfe3f7"/>
+  <!-- wheeze lines -->
+  <path d="M150 400 C170 384 170 364 150 348" fill="none" stroke="#8fc9ea" stroke-width="9" stroke-linecap="round"/>
+  <path d="M118 414 C148 388 148 356 118 330" fill="none" stroke="#8fc9ea" stroke-width="9" stroke-linecap="round"/>
+</svg>
