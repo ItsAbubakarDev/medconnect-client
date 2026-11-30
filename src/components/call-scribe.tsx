@@ -1,8 +1,10 @@
 "use client";
 
 import { useDataChannel, useRoomContext } from "@livekit/components-react";
+import { Mic, Sparkles, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Alert, Badge, Button, cx } from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
 import { StereoRecorder, recordingSupported } from "@/lib/scribe-recorder";
 import type { ScribeState } from "@/lib/types";
@@ -187,16 +189,30 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
 
   // ---- what each side sees
 
-  const dot = <span aria-hidden className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-red-500" />;
-  const btn = full
-    ? "rounded-md px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
-    : "rounded px-2 py-1 text-xs font-semibold disabled:opacity-50";
-  const primary = `${btn} ${full ? "bg-brand-700 text-white hover:bg-brand-800" : "bg-white/15 text-white hover:bg-white/25"}`;
-  const quiet = `${btn} ${full ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" : "text-slate-300 hover:bg-white/10"}`;
   const box = full
-    ? "mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700"
+    ? "mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card-sm border border-line bg-surface px-4 py-3 text-sm text-slate-700 shadow-card"
     : "flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2 text-xs text-slate-200";
-  const errorLine = error && <p className={full ? "w-full text-sm text-red-700" : "w-full text-red-300"}>{error}</p>;
+  const label = (
+    <Badge tone="brand" icon={<Sparkles aria-hidden />}>
+      AI notes
+    </Badge>
+  );
+  const recordingBadge = (
+    <Badge tone="danger" icon={<span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-danger-600" />}>
+      Recording
+    </Badge>
+  );
+  const errorLine =
+    error &&
+    (full ? (
+      <Alert tone="error" className="w-full">
+        {error}
+      </Alert>
+    ) : (
+      <p role="alert" className="w-full text-danger-200">
+        {error}
+      </p>
+    ));
   const timeText = `${clock(elapsed)} / ${clock(limit)}`;
 
   if (!isDoctor) {
@@ -204,8 +220,11 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
       if (hidden) return null;
       return (
         <div className={box} role="region" aria-label="AI notes">
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">Allow your doctor to use AI notes for this consultation?</p>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {label}
+              <p className={cx("font-semibold", full && "text-ink")}>Allow your doctor to use AI notes for this consultation?</p>
+            </div>
             {full && (
               <p className="text-slate-600">
                 The call is recorded only to write the doctor&apos;s notes. The recording and transcript are deleted
@@ -216,13 +235,13 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
               کیا آپ ڈاکٹر کو اس مشاورت کے نوٹس بنانے کے لیے ریکارڈنگ کی اجازت دیتے ہیں؟ نوٹس بننے کے بعد ریکارڈنگ حذف کر دی جائے گی۔
             </p>
           </div>
-          <div className="flex gap-2">
-            <button type="button" className={primary} disabled={busy} onClick={() => void allow(true)}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy} onClick={() => void allow(true)}>
               Allow
-            </button>
-            <button type="button" className={quiet} disabled={busy} onClick={() => setHidden(true)}>
+            </Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setHidden(true)}>
               Not now
-            </button>
+            </Button>
           </div>
           {errorLine}
         </div>
@@ -230,21 +249,22 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
     }
     return (
       <div className={box} role="status" aria-label="AI notes">
-        <p className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {label}
           {recording ? (
             <>
-              {dot}
-              <span className="font-semibold">Recording for your doctor&apos;s notes</span>
+              {recordingBadge}
+              <span className={cx("font-semibold", full && "text-ink")}>for your doctor&apos;s notes</span>
             </>
           ) : state.status === "consented" ? (
-            "You allowed AI notes. Your doctor hasn't started recording."
+            <span>You allowed AI notes. Your doctor hasn&apos;t started recording.</span>
           ) : (
-            "The recording has ended. Only your doctor's notes will be kept."
+            <span>The recording has ended. Only your doctor&apos;s notes will be kept.</span>
           )}
-        </p>
-        <button type="button" className={quiet} disabled={busy} onClick={() => void allow(false)}>
+        </div>
+        <Button size="sm" variant="danger" loading={busy} icon={recording ? <Square aria-hidden /> : <Trash2 aria-hidden />} onClick={() => void allow(false)}>
           {recording ? "Stop and delete" : "Withdraw and delete"}
-        </button>
+        </Button>
         {errorLine}
       </div>
     );
@@ -253,37 +273,38 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
   // The doctor.
   return (
     <div className={box} role="region" aria-label="AI notes">
-      <p className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        {label}
         {!state.consent ? (
-          "AI notes: waiting for the patient to allow recording."
+          <span>Waiting for the patient to allow recording.</span>
         ) : recording ? (
           <>
-            {dot}
-            <span className="font-semibold">Recording for AI notes</span>{" "}
-            <span className="tabular-nums">{timeText}</span>
+            {recordingBadge}
+            <span className={cx("font-semibold", full && "text-ink")}>for AI notes</span>
+            <span className="tabular-nums text-slate-500">{timeText}</span>
           </>
         ) : state.status === "consented" ? (
-          "The patient allowed AI notes."
+          <span>The patient allowed AI notes.</span>
         ) : state.status === "failed" ? (
-          "The AI notes couldn't be made from this recording."
+          <span>The AI notes couldn&apos;t be made from this recording.</span>
         ) : (
-          "Recording finished. The notes will be ready shortly after the call."
+          <span>Recording finished. The notes will be ready shortly after the call.</span>
         )}
-      </p>
+      </div>
       {state.consent && state.status === "consented" && (
-        <button type="button" className={primary} disabled={busy} onClick={() => void doctorStart()}>
+        <Button size="sm" loading={busy} icon={<Mic aria-hidden />} onClick={() => void doctorStart()}>
           Start recording
-        </button>
+        </Button>
       )}
       {recording && (
-        <button type="button" className={primary} disabled={busy} onClick={() => void doctorStop()}>
+        <Button size="sm" variant="danger" loading={busy} icon={<Square aria-hidden />} onClick={() => void doctorStop()}>
           Stop
-        </button>
+        </Button>
       )}
       {state.consent && state.status !== "consented" && !recording && full && (
-        <button type="button" className={quiet} disabled={busy} onClick={() => void remove()}>
+        <Button size="sm" variant="secondary" loading={busy} icon={<Trash2 aria-hidden />} onClick={() => void remove()}>
           Delete recording
-        </button>
+        </Button>
       )}
       {errorLine}
     </div>

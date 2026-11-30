@@ -1,5 +1,6 @@
 "use client";
 
+import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -7,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { LogoutNote } from "./navbar";
-import { Button, Card } from "./ui";
+import { Button, Card, SectionHeading } from "./ui";
 
 /** "Log out of all devices": ends every session of the account, this one included. */
 export function SignOutEverywhere() {
@@ -22,13 +23,13 @@ export function SignOutEverywhere() {
   }
 
   return (
-    <Card>
-      <h2 className="font-semibold text-ink">Signed-in devices</h2>
-      <p className="mt-1 text-sm text-slate-600">
+    <Card as="section">
+      <SectionHeading title="Signed-in devices" />
+      <p className="mt-2 text-sm text-slate-600">
         Signed in on a phone or computer you no longer use, or worried someone else knows your password? Log out
         everywhere at once. Resetting your password does this too.
       </p>
-      <Button variant="danger" className="mt-4" onClick={() => setConfirming(true)}>
+      <Button variant="danger" className="mt-4" icon={<LogOut aria-hidden />} onClick={() => setConfirming(true)}>
         Log out of all devices
       </Button>
       {confirming && (

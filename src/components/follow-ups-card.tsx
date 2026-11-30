@@ -1,20 +1,32 @@
 "use client";
 
-import Link from "next/link";
+import { Ban, CalendarCheck, CalendarClock, CheckCircle2, ChevronDown, Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "@/lib/api";
 import { ForBadge } from "@/lib/family";
 import { formatDate, formatTime } from "@/lib/format";
-import { STATUS_LABELS, STATUS_TONES, TYPE_LABELS, windowLabel } from "@/lib/follow-ups";
+import { STATUS_LABELS, TYPE_LABELS, windowLabel } from "@/lib/follow-ups";
 import type { FollowUp } from "@/lib/types";
 
 import { ConfirmDialog } from "./confirm-dialog";
-import { Button, ButtonLink, Card } from "./ui";
+import { Badge, Button, ButtonLink, Card } from "./ui";
+import type { BadgeTone } from "./ui";
+
+const STATUS_STYLE: Record<FollowUp["status"], { tone: BadgeTone; Icon: typeof Sparkles }> = {
+  recommended: { tone: "warning", Icon: Sparkles },
+  booked: { tone: "brand", Icon: CalendarCheck },
+  dismissed: { tone: "neutral", Icon: Ban },
+  expired: { tone: "neutral", Icon: CalendarClock },
+  completed: { tone: "success", Icon: CheckCircle2 },
+};
 
 export function FollowUpStatusBadge({ status }: { status: FollowUp["status"] }) {
+  const { tone, Icon } = STATUS_STYLE[status];
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONES[status]}`}>{STATUS_LABELS[status]}</span>
+    <Badge tone={tone} icon={<Icon aria-hidden />}>
+      {STATUS_LABELS[status]}
+    </Badge>
   );
 }
 
@@ -76,12 +88,18 @@ export function FollowUpsCard({
   if (followUps.length === 0) return null;
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">Follow-ups</h2>
-      {open.length === 0 ? (
-        <p className="mt-1 text-sm text-slate-600">No follow-ups waiting to be booked.</p>
-      ) : (
-        <ul className="mt-3 divide-y divide-slate-200">
+    <Card as="section">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-card-sm bg-warning-50 text-warning-700" aria-hidden>
+          <Sparkles className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-h4 text-ink">Follow-ups</h2>
+          {open.length === 0 && <p className="text-sm text-slate-600">No follow-ups waiting to be booked.</p>}
+        </div>
+      </div>
+      {open.length > 0 && (
+        <ul className="mt-3 divide-y divide-line">
           {open.map((f) => (
             <li
               key={f.id}
@@ -89,8 +107,8 @@ export function FollowUpsCard({
               className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-x-2 font-semibold text-ink">
-                  <span>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-ink">
+                  <span className="break-words">
                     {f.doctor_name ?? "Your doctor"} recommends a follow-up
                     {f.doctor_specialty && <span className="font-normal text-slate-600"> · {f.doctor_specialty}</span>}
                   </span>
@@ -106,17 +124,18 @@ export function FollowUpsCard({
         </ul>
       )}
       {past.length > 0 && (
-        <div className="mt-2 border-t border-slate-200 pt-3">
-          <button
-            type="button"
+        <div className="mt-2 border-t border-line pt-3">
+          <Button
+            variant="ghost"
+            size="sm"
             aria-expanded={showPast}
             onClick={() => setShowPast((v) => !v)}
-            className="text-sm font-semibold text-brand-700 hover:underline"
+            trailingIcon={<ChevronDown className={showPast ? "rotate-180 transition-transform duration-150" : "transition-transform duration-150"} aria-hidden />}
           >
             {showPast ? "Hide past follow-ups" : `Past follow-ups (${past.length})`}
-          </button>
+          </Button>
           {showPast && (
-            <ul className="mt-2 divide-y divide-slate-200">
+            <ul className="mt-2 divide-y divide-line">
               {past.map((f) => (
                 <li key={f.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
@@ -125,9 +144,9 @@ export function FollowUpsCard({
                     </p>
                     <FollowUpSummary f={f} />
                     {f.status === "expired" && (
-                      <Link href={`/doctors/${f.doctor_id}`} className="text-sm font-semibold text-brand-700 hover:underline">
+                      <ButtonLink href={`/doctors/${f.doctor_id}`} variant="ghost" size="sm" className="-ms-3 mt-1">
                         Book {f.doctor_name ?? "the doctor"} as usual
-                      </Link>
+                      </ButtonLink>
                     )}
                   </div>
                   <FollowUpActions f={f} />

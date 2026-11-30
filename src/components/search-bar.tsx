@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -7,7 +8,7 @@ import type { FormEvent } from "react";
 import { api } from "@/lib/api";
 import type { Interpretation } from "@/lib/types";
 
-import { Button } from "./ui";
+import { Button, cx } from "./ui";
 
 /** Filters the search bar understood, as /doctors URL parameters. */
 export function filtersToParams(filters: Record<string, string>, keep?: Record<string, string>): URLSearchParams {
@@ -28,11 +29,13 @@ export function SearchBar({
   initialQuery = "",
   keep,
   size = "lg",
+  className = "",
 }: {
   initialQuery?: string;
   specialty?: string;
   keep?: Record<string, string>;
   size?: "md" | "lg";
+  className?: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
@@ -59,19 +62,36 @@ export function SearchBar({
     }
   }
 
+  const large = size === "lg";
   return (
-    <form onSubmit={submit} role="search" className="flex w-full gap-2">
+    <form
+      onSubmit={submit}
+      role="search"
+      className={cx(
+        "flex w-full flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-0 sm:rounded-[calc(var(--radius-card)+2px)] sm:border sm:border-line sm:bg-surface sm:p-1.5 sm:shadow-raised sm:focus-within:border-brand-400 sm:focus-within:ring-4 sm:focus-within:ring-brand-600/15",
+        className,
+      )}
+    >
       <label htmlFor="doctor-search" className="sr-only">
         Search doctors
       </label>
-      <input
-        id="doctor-search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder='Try "skin specialist in Lahore", "doctor for fever", "Dr. Ayesha"'
-        className={`min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-4 ${size === "lg" ? "py-3" : "py-2.5"} text-ink placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700`}
-      />
-      <Button type="submit" size={size === "lg" ? "lg" : "md"} disabled={busy}>
+      <div className="relative min-w-0 flex-1">
+        <Search className={cx("pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400", large ? "size-5" : "size-4.5")} aria-hidden />
+        <input
+          id="doctor-search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          enterKeyHint="search"
+          autoComplete="off"
+          placeholder='Try "skin specialist in Lahore", "doctor for fever", "Dr. Ayesha"'
+          className={cx(
+            "block w-full min-w-0 rounded-field border border-line-strong bg-surface text-ink placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25",
+            "sm:border-0 sm:bg-transparent sm:shadow-none sm:focus:ring-0",
+            large ? "min-h-13 pl-11 pr-4 text-base sm:min-h-12" : "min-h-11 pl-10 pr-3 text-base",
+          )}
+        />
+      </div>
+      <Button type="submit" size={large ? "lg" : "md"} loading={busy} icon={<Search aria-hidden />} className="sm:shrink-0">
         {busy ? "Searching…" : "Search"}
       </Button>
     </form>

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ArrowRight, Building2, MapPinOff, Plus, PowerOff, Video } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -8,7 +8,25 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PinPickerMap } from "@/components/map";
 import { RequireRole } from "@/components/require-role";
 import { TypeBadge } from "@/components/status-badge";
-import { Alert, Button, Card, Container, EmptyState, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  BlockLoading,
+  Button,
+  ButtonLink,
+  Card,
+  Checkbox,
+  Container,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  Skeleton,
+  SkeletonText,
+  Textarea,
+} from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { CITIES, CITY_CENTRES } from "@/lib/cities";
 import { useDiscovery } from "@/lib/discovery";
@@ -91,7 +109,7 @@ function FacilityFields({ value, onChange, idPrefix }: { value: FacilityForm; on
         <Input id={`${idPrefix}-phone`} type="tel" maxLength={50} value={value.phone} onChange={set("phone")} />
       </Field>
       <div className="sm:col-span-2">
-        <p className="mb-1 text-sm font-medium text-ink">Map location</p>
+        <p className="mb-1 text-sm font-semibold text-ink">Map location</p>
         <p className="mb-2 text-xs text-slate-500">Click the map to drop the pin, then drag it to the entrance. Patients see it and can sort by distance.</p>
         <PinPickerMap
           lat={value.latitude}
@@ -100,9 +118,9 @@ function FacilityFields({ value, onChange, idPrefix }: { value: FacilityForm; on
           onChange={(lat, lng) => onChange({ ...value, latitude: lat, longitude: lng })}
         />
         {value.latitude !== null && (
-          <button type="button" className="mt-1 text-xs font-medium text-brand-700 hover:underline" onClick={() => onChange({ ...value, latitude: null, longitude: null })}>
+          <Button type="button" variant="ghost" size="sm" className="mt-2" icon={<MapPinOff aria-hidden />} onClick={() => onChange({ ...value, latitude: null, longitude: null })}>
             Remove the pin
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -140,8 +158,8 @@ function AddOnline({ onAdded }: { onAdded: () => void }) {
 
   return (
     <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-      <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={video} onChange={(e) => setVideo(e.target.checked)} /> Video consultations</label>
-      <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={audio} onChange={(e) => setAudio(e.target.checked)} /> Audio calls</label>
+      <Checkbox label="Video consultations" checked={video} onChange={(e) => setVideo(e.target.checked)} />
+      <Checkbox label="Audio calls" checked={audio} onChange={(e) => setAudio(e.target.checked)} />
       {video && (
         <Field label="Video fee (Rs.)" htmlFor="o-vfee"><Input id="o-vfee" type="number" min={0} step="1" value={videoFee} onChange={(e) => setVideoFee(e.target.value)} /></Field>
       )}
@@ -154,7 +172,11 @@ function AddOnline({ onAdded }: { onAdded: () => void }) {
         </Select>
       </Field>
       {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
-      <div className="sm:col-span-2"><Button type="submit" disabled={busy || (!video && !audio)}>{busy ? "Adding…" : "Add online consultations"}</Button></div>
+      <div className="sm:col-span-2">
+        <Button type="submit" loading={busy} disabled={!video && !audio} icon={<Video aria-hidden />}>
+          {busy ? "Adding…" : "Add online consultations"}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -162,7 +184,10 @@ function AddOnline({ onAdded }: { onAdded: () => void }) {
 function AddClinic({ onAdded }: { onAdded: () => void }) {
   const [q, setQ] = useState("");
   const [city, setCity] = useState("");
-  const [results, setResults] = useState<FacilitySummary[] | null>(null);
+  // The search result is keyed by what was searched, so a new query shows as "Searching…" until
+  // its own result lands (and an old result is never shown for a new query).
+  const searchKey = `${q.trim()}|${city}`;
+  const [found, setFound] = useState<{ key: string; items: FacilitySummary[]; error?: string } | null>(null);
   const [picked, setPicked] = useState<Facility | null>(null);
   const [creating, setCreating] = useState(false);
   const [facility, setFacility] = useState<FacilityForm>(emptyFacility);
@@ -175,15 +200,22 @@ function AddClinic({ onAdded }: { onAdded: () => void }) {
 
   useEffect(() => {
     if (q.trim().length < 2) return;
+    let cancelled = false;
     const t = setTimeout(() => {
       const params = new URLSearchParams({ q: q.trim(), with_doctors: "false", page_size: "10" });
       if (city) params.set("city", city);
       api<{ items: FacilitySummary[] }>(`/facilities?${params}`, { auth: false })
-        .then((r) => setResults(r.items))
-        .catch(() => setResults([]));
+        .then((r) => !cancelled && setFound({ key: searchKey, items: r.items }))
+        .catch((e) => !cancelled && setFound({ key: searchKey, items: [], error: messageOf(e) }));
     }, 300);
-    return () => clearTimeout(t);
-  }, [q, city]);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [q, city, searchKey]);
+  const searching = q.trim().length >= 2 && found?.key !== searchKey;
+  const results = found?.key === searchKey ? found.items : null;
+  const searchError = found?.key === searchKey ? (found.error ?? null) : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -223,33 +255,42 @@ function AddClinic({ onAdded }: { onAdded: () => void }) {
               </Select>
             </Field>
           </div>
-          {results && q.trim().length >= 2 && (
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-              {results.length === 0 && <li className="p-3 text-sm text-slate-500">Not listed yet.</li>}
+          {q.trim().length >= 2 && searching && (
+            <div className="rounded-card-sm border border-line p-4">
+              <BlockLoading label="Searching…" lines={2} />
+            </div>
+          )}
+          {searchError && <Alert tone="error">Couldn&apos;t search: {searchError}</Alert>}
+          {results && !searching && q.trim().length >= 2 && (
+            <ul className="divide-y divide-line rounded-card-sm border border-line" aria-label="Matching hospitals and clinics">
+              {results.length === 0 && !searchError && <li className="p-3 text-sm text-slate-500">Not listed yet.</li>}
               {results.map((f) => (
-                <li key={f.id} className="flex items-center justify-between gap-2 p-3 text-sm">
-                  <span>
-                    <span className="font-medium text-ink">{f.name}</span>{" "}
-                    <span className="text-slate-600">· {[f.area, f.city].filter(Boolean).join(", ")} · {f.doctor_count} doctor{f.doctor_count === 1 ? "" : "s"}</span>
+                <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                  <span className="flex min-w-0 flex-1 items-start gap-2">
+                    <Building2 className="mt-0.5 size-4 shrink-0 text-slate-500" aria-hidden />
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium text-ink">{f.name}</span>{" "}
+                      <span className="text-slate-600">· {[f.area, f.city].filter(Boolean).join(", ")} · {f.doctor_count} doctor{f.doctor_count === 1 ? "" : "s"}</span>
+                    </span>
                   </span>
                   <Button size="sm" variant="secondary" type="button" onClick={() => setPicked(f)}>Choose</Button>
                 </li>
               ))}
             </ul>
           )}
-          <Button type="button" variant="ghost" onClick={() => { setCreating(true); setFacility({ ...emptyFacility, name: q.trim(), city }); }}>
-            + It&apos;s not listed — add a new hospital or clinic
+          <Button type="button" variant="ghost" icon={<Plus aria-hidden />} onClick={() => { setCreating(true); setFacility({ ...emptyFacility, name: q.trim(), city }); }}>
+            It&apos;s not listed — add a new hospital or clinic
           </Button>
         </div>
       )}
       {picked && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-50 p-3 text-sm">
-          <span><span className="font-semibold text-ink">{picked.name}</span> · {[picked.area, picked.city].filter(Boolean).join(", ")}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-card-sm border border-brand-200 bg-brand-50 p-3 text-sm">
+          <span className="min-w-0 break-words"><span className="font-semibold text-ink">{picked.name}</span> · {[picked.area, picked.city].filter(Boolean).join(", ")}</span>
           <Button size="sm" variant="ghost" type="button" onClick={() => setPicked(null)}>Change</Button>
         </div>
       )}
       {creating && !picked && (
-        <div className="rounded-lg border border-slate-200 p-4">
+        <div className="rounded-card-sm border border-line p-4">
           <FacilityFields value={facility} onChange={setFacility} idPrefix="nf" />
           <Button size="sm" variant="ghost" type="button" className="mt-3" onClick={() => setCreating(false)}>Back to search</Button>
         </div>
@@ -267,7 +308,11 @@ function AddClinic({ onAdded }: { onAdded: () => void }) {
             <Textarea id="c-notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
           {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
-          <div className="sm:col-span-2"><Button type="submit" disabled={busy}>{busy ? "Adding…" : "Add this clinic"}</Button></div>
+          <div className="sm:col-span-2">
+            <Button type="submit" loading={busy} icon={<Plus aria-hidden />}>
+              {busy ? "Adding…" : "Add this clinic"}
+            </Button>
+          </div>
         </div>
       )}
     </form>
@@ -324,20 +369,28 @@ function PracticeCard({ practice, onChanged }: { practice: Practice; onChanged: 
   return (
     <Card className={practice.is_active ? "" : "opacity-70"}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-semibold text-ink">{online ? "Online consultations" : f?.name}</h3>
+        <div className="min-w-0 flex-1">
+          <h3 className="break-words text-h4 text-ink">{online ? "Online consultations" : f?.name}</h3>
           {!online && f && (
-            <p className="text-sm text-slate-600">
+            <p className="break-words text-sm text-slate-600">
               {f.kind === "hospital" ? "Hospital" : "Clinic"} · {[f.address, f.area, f.city].filter(Boolean).join(", ")}
-              {f.latitude === null && <span className="ml-1 font-medium text-amber-700">· no map pin yet</span>}
+              {f.latitude === null && (
+                <span className="ms-1 inline-flex items-center gap-1 font-medium text-warning-700">
+                  · <MapPinOff className="size-3.5" aria-hidden /> no map pin yet
+                </span>
+              )}
             </p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
             {practice.types.map((t) => <TypeBadge key={t} type={t} />)}
-            {!practice.is_active && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Switched off</span>}
+            {!practice.is_active && (
+              <Badge tone="neutral" icon={<PowerOff aria-hidden />}>
+                Switched off
+              </Badge>
+            )}
           </div>
         </div>
-        <div className="text-right text-sm">
+        <div className="shrink-0 text-sm sm:text-end">
           {online ? (
             <>
               {practice.offers_video && <p>Video: <span className="font-semibold">{money(practice.video_fee)}</span></p>}
@@ -349,18 +402,20 @@ function PracticeCard({ practice, onChanged }: { practice: Practice; onChanged: 
           <p className="text-slate-600">{practice.slot_duration_minutes}-minute appointments</p>
         </div>
       </div>
-      <p className="mt-3 text-sm">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         {practice.session_count > 0 ? (
-          <span className="text-slate-700">{practice.session_count} weekly session{practice.session_count === 1 ? "" : "s"}. </span>
+          <span className="text-slate-700">{practice.session_count} weekly session{practice.session_count === 1 ? "" : "s"}.</span>
         ) : (
-          <span className="font-medium text-amber-700">No hours yet — patients can&apos;t book it. </span>
+          <span className="font-medium text-warning-700">No hours yet — patients can&apos;t book it.</span>
         )}
-        <Link href={`/doctor/availability?practice=${practice.id}`} className="font-semibold text-brand-700 hover:underline">Set hours →</Link>
-      </p>
-      {practice.booking_notes && <p className="mt-1 text-sm text-slate-600">Note for patients: {practice.booking_notes}</p>}
+        <ButtonLink href={`/doctor/availability?practice=${practice.id}`} variant="ghost" size="sm" className="-ms-3" trailingIcon={<ArrowRight aria-hidden />}>
+          Set hours
+        </ButtonLink>
+      </div>
+      {practice.booking_notes && <p className="mt-1 break-words text-sm text-slate-600">Note for patients: {practice.booking_notes}</p>}
 
       {editing && (
-        <form className="mt-4 grid gap-4 rounded-lg border border-slate-200 p-4 sm:grid-cols-2" onSubmit={(e) => {
+        <form className="mt-4 grid gap-4 rounded-card-sm border border-line p-4 sm:grid-cols-2" onSubmit={(e) => {
           e.preventDefault();
           save(online
             ? { offers_video: form.offers_video, offers_audio: form.offers_audio, video_fee: form.video_fee || null, audio_fee: form.audio_fee || null,
@@ -370,8 +425,8 @@ function PracticeCard({ practice, onChanged }: { practice: Practice; onChanged: 
         }}>
           {online ? (
             <>
-              <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.offers_video} onChange={(e) => setForm({ ...form, offers_video: e.target.checked })} /> Video</label>
-              <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.offers_audio} onChange={(e) => setForm({ ...form, offers_audio: e.target.checked })} /> Audio</label>
+              <Checkbox label="Video" checked={form.offers_video} onChange={(e) => setForm({ ...form, offers_video: e.target.checked })} />
+              <Checkbox label="Audio" checked={form.offers_audio} onChange={(e) => setForm({ ...form, offers_audio: e.target.checked })} />
               <Field label="Video fee (Rs.)" htmlFor={`vf-${practice.id}`}><Input id={`vf-${practice.id}`} type="number" min={0} value={form.video_fee} onChange={(e) => setForm({ ...form, video_fee: e.target.value })} /></Field>
               <Field label="Audio fee (Rs.)" htmlFor={`af-${practice.id}`}><Input id={`af-${practice.id}`} type="number" min={0} value={form.audio_fee} onChange={(e) => setForm({ ...form, audio_fee: e.target.value })} /></Field>
             </>
@@ -387,17 +442,17 @@ function PracticeCard({ practice, onChanged }: { practice: Practice; onChanged: 
             </Select>
           </Field>
           <Field label="Note for patients" htmlFor={`n-${practice.id}`}><Textarea id={`n-${practice.id}`} rows={2} maxLength={500} value={form.booking_notes} onChange={(e) => setForm({ ...form, booking_notes: e.target.value })} /></Field>
-          <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" size="sm" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" size="sm" loading={busy}>{busy ? "Saving…" : "Save"}</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </form>
       )}
       {editingPlace && f && (
-        <form className="mt-4 rounded-lg border border-slate-200 p-4" onSubmit={savePlace}>
+        <form className="mt-4 rounded-card-sm border border-line p-4" onSubmit={savePlace}>
           <FacilityFields value={place} onChange={setPlace} idPrefix={`ef-${practice.id}`} />
-          <div className="mt-3 flex gap-2">
-            <Button type="submit" size="sm" disabled={busy}>{busy ? "Saving…" : "Save clinic details"}</Button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="submit" size="sm" loading={busy}>{busy ? "Saving…" : "Save clinic details"}</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setEditingPlace(false)}>Cancel</Button>
           </div>
         </form>
@@ -410,7 +465,7 @@ function PracticeCard({ practice, onChanged }: { practice: Practice; onChanged: 
           {practice.is_active ? (
             <Button size="sm" variant="ghost" onClick={() => setConfirmOff(true)}>Switch off</Button>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => save({ is_active: true })}>Switch on again</Button>
+            <Button size="sm" variant="ghost" loading={busy} onClick={() => save({ is_active: true })}>Switch on again</Button>
           )}
         </div>
       )}
@@ -440,27 +495,96 @@ function PracticesPage() {
   const hasOnline = practices?.some((p) => p.kind === "online");
 
   return (
-    <Container className="max-w-4xl py-10">
+    <Container size="narrow" className="py-8 lg:py-10">
       <PageHeader
+        eyebrow="Doctor dashboard"
         title="Clinics & fees"
         subtitle="Where and how you see patients: each clinic or hospital, and online consultations, with its own fee, appointment length and hours."
       />
-      {error && <Alert tone="error">{error}</Alert>}
-      {note && <div className="mt-4"><Alert tone="success">{note}</Alert></div>}
+      {error && practices && (
+        <div className="mt-6">
+          <Alert tone="error">{error}</Alert>
+        </div>
+      )}
+      {note && (
+        <div className="mt-6">
+          <Alert tone="success">{note}</Alert>
+        </div>
+      )}
       <div className="mt-6 space-y-4">
+        {!practices && !error && (
+          <div className="space-y-4" role="status" aria-label="Loading clinics">
+            {[0, 1].map((i) => (
+              <Card key={i}>
+                <div className="flex justify-between gap-4">
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-5 w-1/2" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <div className="flex gap-2 pt-1">
+                      <Skeleton className="h-6 w-20 rounded-pill" />
+                    </div>
+                  </div>
+                  <div className="w-28 space-y-2">
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-3/4" />
+                  </div>
+                </div>
+                <SkeletonText lines={1} className="mt-4" />
+              </Card>
+            ))}
+          </div>
+        )}
+        {!practices && error && (
+          <ErrorState
+            message={error}
+            onRetry={() => {
+              setError(null);
+              load();
+            }}
+          />
+        )}
         {practices?.length === 0 && (
-          <EmptyState title="You haven't added where you consult yet">Add a clinic or hospital, online consultations, or both.</EmptyState>
+          <EmptyState
+            title="You haven't added where you consult yet"
+            illustration="hospital"
+            action={
+              <>
+                <Button icon={<Plus aria-hidden />} onClick={() => setAdding("clinic")}>
+                  Add a clinic or hospital
+                </Button>
+                <Button variant="secondary" icon={<Video aria-hidden />} onClick={() => setAdding("online")}>
+                  Add online consultations
+                </Button>
+              </>
+            }
+          >
+            Add a clinic or hospital, online consultations, or both.
+          </EmptyState>
         )}
         {practices?.map((p) => (
           <PracticeCard key={`${p.id}-${p.is_active}-${p.slot_duration_minutes}-${p.fee}-${p.video_fee}-${p.audio_fee}`} practice={p} onChanged={(n) => { setNote(n || "Saved."); load(); }} />
         ))}
       </div>
-      <Card className="mt-6">
-        <h2 className="text-lg font-semibold text-ink">Add</h2>
+      <Card as="section" className="mt-6">
+        <h2 className="text-h3">Add</h2>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant={adding === "clinic" ? "primary" : "secondary"} onClick={() => setAdding(adding === "clinic" ? null : "clinic")}>+ A clinic or hospital</Button>
+          <Button
+            variant={adding === "clinic" ? "primary" : "secondary"}
+            icon={<Plus aria-hidden />}
+            aria-expanded={adding === "clinic"}
+            onClick={() => setAdding(adding === "clinic" ? null : "clinic")}
+          >
+            A clinic or hospital
+          </Button>
           {!hasOnline && (
-            <Button variant={adding === "online" ? "primary" : "secondary"} onClick={() => setAdding(adding === "online" ? null : "online")}>+ Online consultations</Button>
+            <Button
+              variant={adding === "online" ? "primary" : "secondary"}
+              icon={<Video aria-hidden />}
+              aria-expanded={adding === "online"}
+              onClick={() => setAdding(adding === "online" ? null : "online")}
+            >
+              Online consultations
+            </Button>
           )}
         </div>
         <div className="mt-4">

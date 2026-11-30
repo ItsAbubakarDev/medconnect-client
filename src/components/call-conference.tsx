@@ -31,6 +31,9 @@ function sameTrack(a?: TrackReferenceOrPlaceholder, b?: TrackReferenceOrPlacehol
  * The consultation: LiveKit's standard conference layout (video grid, or a focused screen
  * share with the others alongside, the control bar, in-call notices) — built from its parts
  * as LiveKit's own <VideoConference> is — with our chat, which can also share documents.
+ *
+ * The chat is a side column from `sm` up; on phones it stacks under the video instead
+ * (the control bar's chat button shows and hides it), so the video is never squeezed.
  */
 export function CallConference({ appointmentId }: { appointmentId: number }) {
   const [widget, setWidget] = useState<WidgetState>({ showChat: false, unreadMessages: 0, showSettings: false });
@@ -72,9 +75,9 @@ export function CallConference({ appointmentId }: { appointmentId: number }) {
   }, [screenShareKey, focusTrack?.publication?.trackSid, tracks]);
 
   return (
-    <div className="lk-video-conference">
+    <div className="lk-video-conference max-sm:flex-col">
       <LayoutContextProvider value={layout} onWidgetChange={setWidget}>
-        <div className="lk-video-conference-inner">
+        <div className="lk-video-conference-inner min-h-0 min-w-0 flex-1">
           {focusTrack ? (
             <div className="lk-focus-layout-wrapper">
               <FocusLayoutContainer>
@@ -93,7 +96,12 @@ export function CallConference({ appointmentId }: { appointmentId: number }) {
           )}
           <ControlBar controls={{ chat: true, settings: false }} />
         </div>
-        <CallChat appointmentId={appointmentId} style={{ display: widget.showChat ? "grid" : "none" }} />
+        {/* Always mounted (messages, shared documents and a half-typed message survive hiding). */}
+        <CallChat
+          appointmentId={appointmentId}
+          open={widget.showChat}
+          className="shrink-0 max-sm:h-[55%] max-sm:border-t sm:w-80 sm:border-s md:w-96"
+        />
       </LayoutContextProvider>
       <RoomAudioRenderer />
       <ConnectionStateToast />

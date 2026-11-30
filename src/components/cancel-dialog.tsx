@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -9,7 +10,7 @@ import type { CancellationReason, DoctorAppointment } from "@/lib/types";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
 import { ARM_DELAY_MS } from "./confirm-dialog";
-import { Alert, Button, Field, Textarea } from "./ui";
+import { Alert, Button, DialogShell, Field, IconButton, SelectableCard, Textarea, useLockBodyScroll } from "./ui";
 
 const reasons: { value: CancellationReason; title: string; text: string }[] = [
   {
@@ -36,6 +37,7 @@ export function CancelDialog({
 }) {
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
+  useLockBodyScroll();
   const [reason, setReason] = useState<CancellationReason>("busy");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -51,10 +53,14 @@ export function CancelDialog({
 
   useEffect(() => {
     openedAt.current = Date.now();
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     firstOption.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCloseRef.current();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
 
   const noteRequired = reason === "other";
@@ -78,56 +84,59 @@ export function CancelDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      onMouseDown={() => Date.now() - openedAt.current >= ARM_DELAY_MS && onClose()}
+    <DialogShell
+      panelRef={trapRef}
+      size="lg"
+      labelledBy="cancel-title"
+      describedBy="cancel-desc"
+      padded={false}
+      onBackdrop={() => Date.now() - openedAt.current >= ARM_DELAY_MS && onClose()}
     >
-      <div
-        ref={trapRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cancel-title"
-        className="w-full max-w-lg rounded-2xl bg-white p-6"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <h2 id="cancel-title" className="text-lg font-bold text-ink">
-          Cancel appointment
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {appointment.patient.full_name ?? `Patient #${appointment.patient_id}`} · {formatDate(appointment.slot.date)} at{" "}
-          {formatTime(appointment.slot.start_time)}
-        </p>
+      <div className="flex items-start gap-3 border-b border-line px-5 py-4 sm:px-6">
+        <div className="min-w-0 flex-1">
+          <h2 id="cancel-title" className="text-h4 text-ink">
+            Cancel appointment
+          </h2>
+          <p id="cancel-desc" className="mt-0.5 text-sm text-slate-600">
+            {appointment.patient.full_name ?? `Patient #${appointment.patient_id}`} · {formatDate(appointment.slot.date)} at{" "}
+            {formatTime(appointment.slot.start_time)}
+          </p>
+        </div>
+        <IconButton label="Close" size="sm" onClick={onClose} disabled={submitting} className="-mr-2 -mt-1 text-slate-500">
+          <X aria-hidden />
+        </IconButton>
+      </div>
 
-        <form onSubmit={submit} className="mt-5 space-y-4">
+      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
           <fieldset className="space-y-2">
-            <legend className="mb-1 text-sm font-medium text-ink">Why are you cancelling?</legend>
+            <legend className="mb-2 text-sm font-semibold text-ink">Why are you cancelling?</legend>
             {reasons.map((r, i) => (
-              <label
+              <SelectableCard
                 key={r.value}
-                className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${reason === r.value ? "border-brand-700 bg-brand-50" : "border-slate-300"}`}
+                selected={reason === r.value}
+                input={
+                  <input
+                    ref={i === 0 ? firstOption : undefined}
+                    type="radio"
+                    name="reason"
+                    value={r.value}
+                    checked={reason === r.value}
+                    onChange={() => setReason(r.value)}
+                  />
+                }
               >
-                <input
-                  ref={i === 0 ? firstOption : undefined}
-                  type="radio"
-                  name="reason"
-                  value={r.value}
-                  checked={reason === r.value}
-                  onChange={() => setReason(r.value)}
-                  className="mt-1 accent-brand-700"
-                />
-                <span>
-                  <span className="block font-semibold text-ink">{r.title}</span>
-                  <span className="block text-sm text-slate-600">{r.text}</span>
-                </span>
-              </label>
+                <span className="block font-semibold text-ink">{r.title}</span>
+                <span className="block text-sm text-slate-600">{r.text}</span>
+              </SelectableCard>
             ))}
           </fieldset>
 
           <Field
-            label={noteRequired ? "Note for the patient" : "Note for the patient (optional)"}
+            label="Note for the patient"
             htmlFor="cancel-note"
             required={noteRequired}
+            optional={!noteRequired}
             hint={`${note.length}/500 · Shown to the patient on their appointments page.`}
           >
             <Textarea
@@ -142,17 +151,17 @@ export function CancelDialog({
           </Field>
 
           {error && <Alert tone="error">{error}</Alert>}
+        </div>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={submitting}>
-              Keep appointment
-            </Button>
-            <Button type="submit" variant="danger" disabled={submitting || (noteRequired && !note.trim())}>
-              {submitting ? "Cancelling…" : "Cancel appointment"}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex flex-col-reverse gap-2 border-t border-line bg-surface-tint px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            Keep appointment
+          </Button>
+          <Button type="submit" variant="danger" loading={submitting} disabled={noteRequired && !note.trim()}>
+            {submitting ? "Cancelling…" : "Cancel appointment"}
+          </Button>
+        </div>
+      </form>
+    </DialogShell>
   );
 }

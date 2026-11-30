@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { History, MessageCircle, MessageSquare, Mic, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Button } from "@/components/ui";
+import { Alert, BlockLoading, Button, Checkbox, IconButton, SegmentedControl, Spinner, Textarea, cx, focusRing, useLockBodyScroll } from "@/components/ui";
 import { ApiError, api, apiStream, messageOf, readEvents } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useCall } from "@/lib/call";
@@ -90,21 +91,47 @@ function remembered(): number | null {
   }
 }
 
-function ChatIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6" aria-hidden="true">
-      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" strokeLinejoin="round" />
-      <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" strokeLinecap="round" strokeWidth="2.5" />
-    </svg>
+// On phones the panel covers the page (a modal); from `sm` it floats beside the content.
+const PHONE = "(max-width: 639px)";
+function subscribePhone(onChange: () => void) {
+  const mq = window.matchMedia(PHONE);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+function useIsPhone(): boolean {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia(PHONE).matches,
+    () => false,
   );
 }
 
-function MicIcon() {
+/** "2:05 PM" for a message's time. */
+function clock(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+const USER_BUBBLE = "max-w-[85%] whitespace-pre-wrap break-words rounded-card-sm rounded-ee-sm bg-brand-700 px-3.5 py-2.5 text-sm text-white";
+const ASSISTANT_BUBBLE = "whitespace-pre-wrap break-words rounded-card-sm rounded-es-sm bg-surface-tint px-3.5 py-2.5 text-sm text-ink";
+
+/** The assistant's small brand avatar beside its replies. */
+function AssistantAvatar() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" strokeLinecap="round" />
-    </svg>
+    <span aria-hidden className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700">
+      <Sparkles className="size-4" />
+    </span>
+  );
+}
+
+function UserMessage({ text, time }: { text: string; time?: string }) {
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <p dir="auto" className={USER_BUBBLE}>
+        {text}
+      </p>
+      {time && <span className="px-1 text-xs text-slate-500">{time}</span>}
+    </div>
   );
 }
 
@@ -203,6 +230,31 @@ function AssistantPanel() {
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const isPhone = useIsPhone();
+  // On phones the open panel is a modal: the page behind it doesn't scroll.
+  useLockBodyScroll(open && isPhone);
+
+  // Focus goes into the panel when it opens, and back to the launcher when it closes.
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      panelRef.current?.focus();
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      launcherRef.current?.focus();
+    }
+  }, [open]);
+
+  // The composer grows with the draft, up to a few lines.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [draft, open, view, voiceState]);
 
   // Whether the assistant is on, and the patient's settings (again whenever the panel opens).
   useEffect(() => {
@@ -467,73 +519,68 @@ function AssistantPanel() {
     <>
       {!open && (
         <button
+          ref={launcherRef}
           type="button"
           onClick={openPanel}
           aria-label="Open the MedConnect assistant"
-          className="fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full bg-brand-700 px-4 py-3 font-semibold text-white shadow-lg hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="fixed right-4 bottom-(--float-bottom) z-(--z-fixed) flex min-h-12 items-center gap-2 rounded-full bg-brand-700 px-4 py-3 font-semibold text-white shadow-raised transition-[background-color,transform] duration-150 hover:bg-brand-800 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
-          <ChatIcon />
+          <MessageCircle className="size-6" aria-hidden />
           <span className="hidden sm:inline">Ask MedConnect</span>
         </button>
       )}
 
       {open && (
         <section
+          ref={panelRef}
+          tabIndex={-1}
           role="dialog"
+          aria-modal={isPhone ? "true" : undefined}
           aria-label="MedConnect assistant"
-          className="fixed inset-0 z-40 flex flex-col bg-white sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(42rem,calc(100dvh-6rem))] sm:w-[25rem] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-2xl"
+          className="fixed inset-0 z-(--z-overlay) flex flex-col bg-white outline-none sm:inset-auto sm:right-4 sm:bottom-(--float-bottom) sm:h-[min(42rem,calc(100dvh-6rem))] sm:w-[25rem] sm:rounded-card sm:border sm:border-line sm:shadow-overlay"
         >
-          <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <h2 className="font-bold text-ink">MedConnect assistant</h2>
+          <header className="flex items-center gap-1 border-b border-line ps-4 pe-2 py-2.5">
+            <AssistantAvatar />
+            <div className="ms-1 min-w-0 flex-1">
+              <h2 className="truncate font-bold text-ink">MedConnect assistant</h2>
               <p className="truncate text-xs text-slate-500">Finds doctors and manages your appointments</p>
             </div>
-            <Button size="sm" variant="ghost" onClick={() => setView(view === "list" ? "chat" : "list")} disabled={busy}>
-              {view === "list" ? "Back" : "Chats"}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={newChat} disabled={busy} aria-label="New chat">
-              New
-            </Button>
-            <button
-              type="button"
-              onClick={closePanel}
-              aria-label="Close the assistant"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-ink"
+            <IconButton
+              label={view === "list" ? "Back to the chat" : "Your chats"}
+              size="sm"
+              onClick={() => setView(view === "list" ? "chat" : "list")}
+              disabled={busy}
+              aria-pressed={view === "list"}
+              className="text-slate-600"
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
-              </svg>
-            </button>
+              {view === "list" ? <MessageSquare aria-hidden /> : <History aria-hidden />}
+            </IconButton>
+            <IconButton label="New chat" size="sm" onClick={newChat} disabled={busy} className="text-slate-600">
+              <Plus aria-hidden />
+            </IconButton>
+            <IconButton label="Close the assistant" size="sm" onClick={closePanel} className="text-slate-600">
+              <X aria-hidden />
+            </IconButton>
           </header>
 
           {view === "list" ? (
             <div className="flex-1 overflow-y-auto p-4">
-              <div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm">
-                <label className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    className="mt-1 h-4 w-4"
-                    checked={status.history_access}
-                    onChange={(e) =>
-                      e.target.checked
-                        ? setConfirming({ kind: "allow" })
-                        : void setHistoryAccess(false).catch((x) => setError(messageOf(x)))
-                    }
-                  />
-                  <span>
-                    <span className="font-semibold text-ink">Let the assistant read my health record</span>
-                    <span className="block text-xs text-slate-600">
-                      To answer questions about your medicines, diagnoses and visits. Items you marked private are never included.
-                      You can switch this off any time: it applies from your next message. What the assistant already wrote stays in
-                      your saved chats until you delete them.
-                    </span>
-                  </span>
-                </label>
+              <div className="mb-4 rounded-card-sm border border-line p-3">
+                <Checkbox
+                  label="Let the assistant read my health record"
+                  hint="To answer questions about your medicines, diagnoses and visits. Items you marked private are never included. You can switch this off any time: it applies from your next message. What the assistant already wrote stays in your saved chats until you delete them."
+                  checked={status.history_access}
+                  onChange={(e) =>
+                    e.target.checked
+                      ? setConfirming({ kind: "allow" })
+                      : void setHistoryAccess(false).catch((x) => setError(messageOf(x)))
+                  }
+                />
                 {(status.family_history_access ?? []).map((f) => (
-                  <label key={f.person_id} className="mt-3 flex items-start gap-3 border-t border-slate-100 pt-3">
-                    <input
-                      type="checkbox"
-                      className="mt-1 h-4 w-4"
+                  <div key={f.person_id} className="mt-2 border-t border-line pt-1">
+                    <Checkbox
+                      label={`… and ${f.full_name ?? "this family member"}'s record`}
+                      hint="Allowed separately for each family member."
                       checked={f.history_access}
                       onChange={(e) =>
                         e.target.checked
@@ -541,38 +588,32 @@ function AssistantPanel() {
                           : void setHistoryAccess(false, f.person_id).catch((x) => setError(messageOf(x)))
                       }
                     />
-                    <span>
-                      <span className="font-semibold text-ink">… and {f.full_name ?? "this family member"}&apos;s record</span>
-                      <span className="block text-xs text-slate-600">Allowed separately for each family member.</span>
-                    </span>
-                  </label>
+                  </div>
                 ))}
               </div>
               {status.voice_consent && (
-                <div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm">
-                  <label className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      className="mt-1 h-4 w-4"
-                      checked
-                      onChange={() => {
-                        voiceRef.current?.stop(null, "voice mode permission withdrawn");
-                        void setVoiceConsent(false).catch((x) => setError(messageOf(x)));
-                      }}
-                    />
-                    <span>
-                      <span className="font-semibold text-ink">Voice mode allowed</span>
-                      <span className="block text-xs text-slate-600">
-                        Your speech is turned into text by your browser&apos;s speech service (Google in Chrome, Microsoft in Edge). Untick to
-                        withdraw; you&apos;ll be asked again next time.
-                      </span>
-                    </span>
-                  </label>
+                <div className="mb-4 rounded-card-sm border border-line p-3">
+                  <Checkbox
+                    label="Voice mode allowed"
+                    hint="Your speech is turned into text by your browser's speech service (Google in Chrome, Microsoft in Edge). Untick to withdraw; you'll be asked again next time."
+                    checked
+                    onChange={() => {
+                      voiceRef.current?.stop(null, "voice mode permission withdrawn");
+                      void setVoiceConsent(false).catch((x) => setError(messageOf(x)));
+                    }}
+                  />
                 </div>
               )}
-              <h3 className="text-sm font-semibold text-ink">Your conversations</h3>
-              {list === null && <p className="mt-2 text-sm text-slate-500">Loading…</p>}
-              {list?.length === 0 && <p className="mt-2 text-sm text-slate-500">No conversations yet.</p>}
+              <h3 className="text-h4">Your conversations</h3>
+              {error && (
+                <Alert tone="error" className="mt-2">
+                  {error}
+                </Alert>
+              )}
+              {list === null && <BlockLoading label="Loading your conversations…" className="mt-3" />}
+              {list?.length === 0 && (
+                <p className="mt-2 text-sm text-slate-500">No conversations yet. Ask something and it will be saved here.</p>
+              )}
               <ul className="mt-2 space-y-1">
                 {list?.map((c) => (
                   <li key={c.id} className="flex items-center gap-1">
@@ -582,18 +623,23 @@ function AssistantPanel() {
                         void loadConversation(c.id);
                         setView("chat");
                       }}
-                      className={`min-w-0 flex-1 truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 ${c.id === conversationId ? "bg-brand-50 font-semibold text-brand-800" : "text-ink"}`}
+                      aria-current={c.id === conversationId ? "true" : undefined}
+                      className={cx(
+                        "min-h-11 min-w-0 flex-1 truncate rounded-field px-3 py-2 text-start text-sm transition-colors duration-150 hover:bg-surface-tint",
+                        c.id === conversationId ? "bg-brand-50 font-semibold text-brand-800" : "text-ink",
+                        focusRing,
+                      )}
                     >
                       {c.title}
                     </button>
-                    <button
-                      type="button"
+                    <IconButton
+                      label={`Delete conversation: ${c.title}`}
+                      size="sm"
                       onClick={() => setConfirming({ kind: "delete", id: c.id, title: c.title })}
-                      aria-label={`Delete conversation: ${c.title}`}
-                      className="rounded-lg px-2 py-2 text-xs font-medium text-red-700 hover:bg-red-50"
+                      className="text-slate-500 hover:text-danger-700"
                     >
-                      Delete
-                    </button>
+                      <Trash2 aria-hidden />
+                    </IconButton>
                   </li>
                 ))}
               </ul>
@@ -602,117 +648,113 @@ function AssistantPanel() {
           ) : (
             <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
               {messages.length === 0 && !pending && (
-                <div>
-                  <p className="text-sm text-slate-700">
-                    Hi! I can find doctors, check free times, and book, cancel or move your appointments. Ask in English or Urdu.
-                  </p>
-                  <div className="mt-3 flex flex-col gap-2">
-                    {SUGGESTIONS.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => void send(s)}
-                        className="rounded-lg border border-slate-200 px-3 py-2 text-left text-sm text-ink hover:border-brand-700 hover:bg-brand-50"
-                      >
-                        {s}
-                      </button>
-                    ))}
+                <div className="flex items-start gap-2">
+                  <AssistantAvatar />
+                  <div className="min-w-0 flex-1">
+                    <p className={ASSISTANT_BUBBLE}>
+                      Hi! I can find doctors, check free times, and book, cancel or move your appointments. Ask in English or Urdu.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {SUGGESTIONS.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => void send(s)}
+                          className={cx(
+                            "inline-flex min-h-10 items-center rounded-pill border border-line-strong bg-surface px-3.5 py-1.5 text-start text-sm font-medium text-ink transition-colors duration-150 hover:border-brand-400 hover:bg-brand-50",
+                            focusRing,
+                          )}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
               {messages.map((m) =>
                 m.role === "user" ? (
-                  <div key={m.id} className="flex justify-end">
-                    <p
-                      dir="auto"
-                      className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-brand-700 px-3 py-2 text-sm text-white"
-                    >
-                      {m.content}
-                    </p>
-                  </div>
+                  <UserMessage key={m.id} text={m.content} time={clock(m.created_at)} />
                 ) : (
-                  <div key={m.id} className="max-w-[95%]" data-testid="assistant-reply">
-                    {m.content && (
-                      <p
-                        dir="auto"
-                        className="whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-sm text-ink"
-                      >
-                        {m.content}
-                      </p>
-                    )}
-                    <Cards
-                      cards={m.cards}
-                      proposals={proposals}
-                      historyAccess={(personId) =>
-                        personId
-                          ? (status.family_history_access ?? []).some((f) => f.person_id === personId && f.history_access)
-                          : status.history_access
-                      }
-                      busy={busy}
-                      onPick={(t) => void send(t)}
-                      onProposal={(p) => setProposals((prev) => ({ ...prev, [p.id]: p }))}
-                      onAllowHistory={(person) => setConfirming({ kind: "allow", person })}
-                      onOpenLink={closeOnSmallScreens}
-                    />
+                  <div key={m.id} className="flex items-start gap-2" data-testid="assistant-reply">
+                    <AssistantAvatar />
+                    <div className="min-w-0 flex-1">
+                      {m.content && (
+                        <p dir="auto" className={ASSISTANT_BUBBLE}>
+                          {m.content}
+                        </p>
+                      )}
+                      <Cards
+                        cards={m.cards}
+                        proposals={proposals}
+                        historyAccess={(personId) =>
+                          personId
+                            ? (status.family_history_access ?? []).some((f) => f.person_id === personId && f.history_access)
+                            : status.history_access
+                        }
+                        busy={busy}
+                        onPick={(t) => void send(t)}
+                        onProposal={(p) => setProposals((prev) => ({ ...prev, [p.id]: p }))}
+                        onAllowHistory={(person) => setConfirming({ kind: "allow", person })}
+                        onOpenLink={closeOnSmallScreens}
+                      />
+                      {clock(m.created_at) && <span className="mt-1 block px-1 text-xs text-slate-500">{clock(m.created_at)}</span>}
+                    </div>
                   </div>
                 ),
               )}
               {pending && (
                 <>
-                  <div className="flex justify-end">
-                    <p
-                      dir="auto"
-                      className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-brand-700 px-3 py-2 text-sm text-white"
-                    >
-                      {pending.text}
-                    </p>
-                  </div>
-                  <div className="max-w-[95%]">
-                    {pending.reply && (
-                      <p
-                        dir="auto"
-                        className="whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-sm text-ink"
-                      >
-                        {pending.reply}
+                  <UserMessage text={pending.text} />
+                  <div className="flex items-start gap-2">
+                    <AssistantAvatar />
+                    <div className="min-w-0 flex-1">
+                      {pending.reply && (
+                        <p dir="auto" className={ASSISTANT_BUBBLE}>
+                          {pending.reply}
+                        </p>
+                      )}
+                      <p className="mt-1 flex items-center gap-1.5 px-1 text-xs text-slate-500" role="status">
+                        {(pending.status || !pending.reply) && <Spinner className="size-3.5" />}
+                        {pending.status ?? (pending.reply ? "" : "Thinking…")}
                       </p>
-                    )}
-                    <p className="mt-1 text-xs text-slate-500" role="status">
-                      {pending.status ?? (pending.reply ? "" : "Thinking…")}
-                    </p>
+                    </div>
                   </div>
                 </>
               )}
-              {error && (
-                <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                  {error}
-                </p>
-              )}
+              {error && <Alert tone="error">{error}</Alert>}
             </div>
           )}
 
           {view === "chat" && voiceState !== "off" && (
-            <div className="border-t border-slate-200 p-3" data-testid="voice-bar">
-              <div className="flex items-center gap-2">
+            <div className="border-t border-line p-3" data-testid="voice-bar">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
                   aria-hidden="true"
-                  className={`h-3 w-3 shrink-0 rounded-full ${voiceState === "hearing" ? "bg-red-600" : voiceState === "speaking" ? "bg-brand-600" : voiceState === "listening" ? "bg-emerald-500" : "bg-slate-400"}`}
+                  className={cx(
+                    "size-3 shrink-0 rounded-full",
+                    voiceState === "hearing"
+                      ? "bg-danger-600"
+                      : voiceState === "speaking"
+                        ? "bg-brand-600"
+                        : voiceState === "listening"
+                          ? "animate-pulse bg-success-500"
+                          : "bg-slate-400",
+                  )}
                 />
                 <p role="status" className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                   {VOICE_LABELS[voiceState]}
                 </p>
-                <div className="inline-flex rounded-lg border border-slate-300 p-0.5" role="group" aria-label="Voice language">
-                  {(["ur", "en"] as const).map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      aria-pressed={voiceLanguage === l}
-                      onClick={() => chooseLanguage(l)}
-                      className={`rounded-md px-2 py-1 text-xs font-semibold ${voiceLanguage === l ? "bg-brand-700 text-white" : "text-ink hover:bg-slate-50"}`}
-                    >
-                      {l === "ur" ? "اردو" : "English"}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  size="sm"
+                  label="Voice language"
+                  value={voiceLanguage}
+                  onChange={chooseLanguage}
+                  options={[
+                    { value: "ur", label: "اردو" },
+                    { value: "en", label: "English" },
+                  ]}
+                />
                 {(voiceState === "speaking" || voiceState === "thinking") && (
                   <Button size="sm" variant="secondary" onClick={() => voiceRef.current?.stopSpeaking()}>
                     Stop speaking
@@ -727,8 +769,8 @@ function AssistantPanel() {
                   {caption}
                 </p>
               )}
-              {voiceNotice && <p className="mt-2 text-xs text-amber-800">{voiceNotice}</p>}
-              <p className="mt-2 text-[11px] leading-snug text-slate-500">
+              {voiceNotice && <p className="mt-2 text-xs text-warning-800">{voiceNotice}</p>}
+              <p className="mt-2 text-xs leading-snug text-slate-500">
                 Speak naturally; pause when you&apos;re done. To interrupt, just talk (or say &quot;ruko&quot;), or press Stop
                 speaking. Say &quot;yes&quot; (ہاں) to confirm what it asks. Your speech is turned into text by your
                 browser&apos;s speech service (Google in Chrome, Microsoft in Edge).
@@ -736,12 +778,12 @@ function AssistantPanel() {
             </div>
           )}
           {view === "chat" && voiceState === "off" && (
-            <form onSubmit={submit} className="border-t border-slate-200 p-3">
+            <form onSubmit={submit} className="border-t border-line p-3">
               <div className="flex items-end gap-2">
                 <label htmlFor="assistant-input" className="sr-only">
                   Message the assistant
                 </label>
-                <textarea
+                <Textarea
                   id="assistant-input"
                   ref={inputRef}
                   rows={1}
@@ -751,25 +793,26 @@ function AssistantPanel() {
                   onKeyDown={onKeyDown}
                   disabled={left === 0}
                   placeholder={left === 0 ? "Daily message limit reached" : "Ask about doctors or appointments…"}
-                  className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-700"
+                  className="max-h-32 min-w-0 flex-1 resize-none py-2.5"
+                  style={{ minHeight: "2.75rem" }}
                 />
-                <Button type="submit" disabled={busy || !draft.trim() || left === 0}>
-                  Send
-                </Button>
+                <IconButton label="Send" type="submit" variant="primary" disabled={busy || !draft.trim() || left === 0}>
+                  <Send aria-hidden />
+                </IconButton>
                 {canTalk && (
-                  <Button
+                  <IconButton
+                    label="Start a voice conversation"
                     variant="secondary"
                     onClick={talk}
                     disabled={busy || left === 0}
-                    aria-label="Start a voice conversation"
                     title="Talk to the assistant"
                   >
-                    <MicIcon />
-                  </Button>
+                    <Mic aria-hidden />
+                  </IconButton>
                 )}
               </div>
-              {voiceNotice && <p className="mt-2 text-xs text-amber-800">{voiceNotice}</p>}
-              <p className="mt-2 text-[11px] leading-snug text-slate-500">
+              {voiceNotice && <p className="mt-2 text-xs text-warning-800">{voiceNotice}</p>}
+              <p className="mt-2 text-xs leading-snug text-slate-500">
                 AI assistant: it can make mistakes and doesn&apos;t give medical advice. In an emergency call 1122.
                 {left <= 10 && ` ${left} message${left === 1 ? "" : "s"} left today.`}
               </p>

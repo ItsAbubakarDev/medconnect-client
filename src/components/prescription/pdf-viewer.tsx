@@ -1,11 +1,12 @@
 "use client";
 
+import { Download, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-import { Alert, Button } from "../ui";
+import { Alert, Button, IconButton, Spinner, buttonClass, useLockBodyScroll } from "../ui";
 
 /**
  * A prescription's PDF in a full-screen panel (the doctor's preview of a draft, or an issued
@@ -25,8 +26,10 @@ export function PdfViewer({
 }) {
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
+  useLockBodyScroll();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -47,7 +50,7 @@ export function PdfViewer({
       cancelled = true;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [prescriptionId]);
+  }, [prescriptionId, retry]);
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -62,41 +65,58 @@ export function PdfViewer({
 
   const filename = `Prescription-${number}.pdf`;
   return (
-    <div ref={trapRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex flex-col bg-slate-900/80">
-      <div className="flex flex-wrap items-center gap-2 bg-white px-4 py-3">
-        <p className="min-w-0 flex-1 truncate font-semibold text-ink">{title}</p>
+    <div
+      ref={trapRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-(--z-modal) flex flex-col bg-ink/80 backdrop-blur-[2px] animate-fade-in"
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 shadow-card sm:px-6">
+        <p className="min-w-0 flex-1 basis-48 truncate font-semibold text-ink">{title}</p>
         {url && (
           <>
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener"
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink hover:bg-slate-50"
-            >
-              Open in new tab
+            <a href={url} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}>
+              <ExternalLink aria-hidden />
+              <span className="hidden sm:inline">Open in new tab</span>
+              <span className="sm:hidden">Open</span>
             </a>
-            <a
-              href={url}
-              download={filename}
-              className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800"
-            >
-              Download PDF
+            <a href={url} download={filename} className={buttonClass("primary", "sm")}>
+              <Download aria-hidden />
+              <span className="hidden sm:inline">Download PDF</span>
+              <span className="sm:hidden">Download</span>
             </a>
           </>
         )}
-        <Button ref={closeRef} variant="secondary" size="sm" onClick={onClose}>
-          Close
-        </Button>
+        <IconButton ref={closeRef} label="Close" variant="secondary" size="sm" onClick={onClose}>
+          <X aria-hidden />
+        </IconButton>
       </div>
       <div className="flex-1 overflow-hidden p-2 sm:p-4">
         {error ? (
           <div className="mx-auto max-w-md pt-10">
-            <Alert tone="error">{error}</Alert>
+            <Alert
+              tone="error"
+              action={
+                <Button size="sm" variant="secondary" onClick={() => {
+                    setError(null);
+                    setRetry((n) => n + 1);
+                  }}>
+                  Try again
+                </Button>
+              }
+            >
+              {error}
+            </Alert>
           </div>
         ) : url ? (
-          <iframe title={title} src={url} className="h-full w-full rounded-lg bg-white" />
+          <iframe title={title} src={url} className="h-full w-full rounded-card-sm bg-white" />
         ) : (
-          <p className="pt-10 text-center text-sm text-white">Preparing the PDF…</p>
+          <div role="status" aria-live="polite" className="flex flex-col items-center gap-3 pt-16 text-sm text-white">
+            <Spinner className="size-7" />
+            Preparing the PDF…
+          </div>
         )}
       </div>
     </div>

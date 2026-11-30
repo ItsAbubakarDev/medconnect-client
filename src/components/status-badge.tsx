@@ -1,51 +1,67 @@
+import { Ban, Banknote, Building2, CalendarClock, CheckCircle2, Hourglass, Phone, RotateCcw, Search, UserRoundX, Video, XCircle } from "lucide-react";
+
 import type { AppointmentStatus, PaymentStatus, PaymentSummary, VisitType } from "@/lib/types";
 
-const styles: Record<AppointmentStatus, { label: string; className: string }> = {
-  pending: { label: "Awaiting confirmation", className: "bg-amber-50 text-amber-800 ring-amber-200" },
-  confirmed: { label: "Confirmed", className: "bg-brand-50 text-brand-800 ring-brand-200" },
-  completed: { label: "Completed", className: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
-  cancelled: { label: "Cancelled", className: "bg-slate-100 text-slate-600 ring-slate-200" },
-  expired: { label: "Expired", className: "bg-slate-100 text-slate-600 ring-slate-300" },
-  no_show: { label: "Missed (no-show)", className: "bg-red-50 text-red-700 ring-red-200" },
+import { Badge } from "./ui";
+import type { BadgeTone } from "./ui";
+
+/*
+ * Status pills. Each state has an icon as well as a colour, so it's never conveyed by
+ * colour alone. Built on the kit's Badge so every page looks the same.
+ */
+
+const appointment: Record<AppointmentStatus, { label: string; tone: BadgeTone; Icon: typeof CheckCircle2 }> = {
+  pending: { label: "Awaiting confirmation", tone: "warning", Icon: Hourglass },
+  confirmed: { label: "Confirmed", tone: "brand", Icon: CheckCircle2 },
+  completed: { label: "Completed", tone: "success", Icon: CheckCircle2 },
+  cancelled: { label: "Cancelled", tone: "neutral", Icon: Ban },
+  expired: { label: "Expired", tone: "neutral", Icon: CalendarClock },
+  no_show: { label: "Missed (no-show)", tone: "danger", Icon: UserRoundX },
 };
 
-const paymentStyles: Record<PaymentStatus, { label: string; className: string }> = {
-  pending: { label: "Payment pending", className: "bg-amber-50 text-amber-800 ring-amber-200" },
-  paid: { label: "Paid", className: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
-  failed: { label: "Payment not found", className: "bg-red-50 text-red-700 ring-red-200" },
-  refunded: { label: "Refunded", className: "bg-slate-100 text-slate-700 ring-slate-200" },
-  partially_refunded: { label: "Partly refunded", className: "bg-slate-100 text-slate-700 ring-slate-200" },
-  cancelled: { label: "Nothing to pay", className: "bg-slate-100 text-slate-500 ring-slate-200" },
+const payment: Record<PaymentStatus, { label: string; tone: BadgeTone; Icon: typeof CheckCircle2 }> = {
+  pending: { label: "Payment pending", tone: "warning", Icon: Hourglass },
+  paid: { label: "Paid", tone: "success", Icon: Banknote },
+  failed: { label: "Payment not found", tone: "danger", Icon: XCircle },
+  refunded: { label: "Refunded", tone: "neutral", Icon: RotateCcw },
+  partially_refunded: { label: "Partly refunded", tone: "neutral", Icon: RotateCcw },
+  cancelled: { label: "Nothing to pay", tone: "neutral", Icon: Ban },
 };
 
-/** Payment status, shown apart from the appointment's status. */
-export function PaymentBadge({ payment }: { payment: PaymentSummary }) {
-  const style = paymentStyles[payment.status];
-  const label =
-    payment.status === "pending" && payment.submitted_at
-      ? "Payment being checked"
-      : payment.refund_due
-        ? "Refund due"
-        : style.label;
+const visit: Record<VisitType, { label: string; tone: BadgeTone; Icon: typeof Video }> = {
+  clinic: { label: "In-clinic", tone: "violet", Icon: Building2 },
+  video: { label: "Video", tone: "info", Icon: Video },
+  audio: { label: "Audio call", tone: "brand", Icon: Phone },
+};
+
+export function StatusBadge({ status, size = "sm" }: { status: AppointmentStatus; size?: "sm" | "md" }) {
+  const { label, tone, Icon } = appointment[status];
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${style.className}`}>{label}</span>
+    <Badge tone={tone} size={size} icon={<Icon aria-hidden />}>
+      {label}
+    </Badge>
   );
 }
 
-const typeStyles = {
-  clinic: { label: "In-clinic", className: "bg-violet-50 text-violet-800 ring-violet-200" },
-  video: { label: "Video", className: "bg-sky-50 text-sky-800 ring-sky-200" },
-  audio: { label: "Audio call", className: "bg-teal-50 text-teal-800 ring-teal-200" },
-} as const;
-
-export function TypeBadge({ type }: { type: VisitType }) {
-  const { label, className } = typeStyles[type];
-  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${className}`}>{label}</span>;
+/** Payment status, shown apart from the appointment's status. */
+export function PaymentBadge({ payment: p, size = "sm" }: { payment: PaymentSummary; size?: "sm" | "md" }) {
+  const style = payment[p.status];
+  const checking = p.status === "pending" && p.submitted_at;
+  const label = checking ? "Payment being checked" : p.refund_due ? "Refund due" : style.label;
+  const Icon = checking ? Search : p.refund_due ? RotateCcw : style.Icon;
+  const tone: BadgeTone = checking ? "info" : p.refund_due ? "warning" : style.tone;
+  return (
+    <Badge tone={tone} size={size} icon={<Icon aria-hidden />}>
+      {label}
+    </Badge>
+  );
 }
 
-export function StatusBadge({ status }: { status: AppointmentStatus }) {
-  const { label, className } = styles[status];
+export function TypeBadge({ type, size = "sm" }: { type: VisitType; size?: "sm" | "md" }) {
+  const { label, tone, Icon } = visit[type];
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${className}`}>{label}</span>
+    <Badge tone={tone} size={size} icon={<Icon aria-hidden />}>
+      {label}
+    </Badge>
   );
 }

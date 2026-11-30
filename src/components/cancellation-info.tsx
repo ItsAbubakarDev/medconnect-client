@@ -1,3 +1,5 @@
+import { Ban } from "lucide-react";
+
 import type { Appointment, Role } from "@/lib/types";
 
 /** Explains a cancelled appointment from the viewer's point of view. */
@@ -20,23 +22,26 @@ export function CancellationInfo({ appointment, viewer }: { appointment: Appoint
         : null;
 
   return (
-    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-      <p className="font-medium">{headline}</p>
-      {reason && <p>{reason}</p>}
-      {cancellation_note && (
-        <p className="mt-1 break-words">
-          <span className="font-medium">
-            {cancelled_by === "admin"
-              ? "Note from MedConnect: "
-              : cancelled_by === viewer
-                ? "Your note: "
-                : cancelled_by === "patient"
-                  ? "Patient's reason: "
-                  : "Doctor's note: "}
-          </span>
-          {cancellation_note}
-        </p>
-      )}
+    <div className="mt-3 flex gap-3 rounded-card-sm border border-line bg-surface-tint px-4 py-3 text-sm text-slate-700">
+      <Ban className="mt-0.5 size-4 shrink-0 text-slate-500" aria-hidden />
+      <div className="min-w-0">
+        <p className="font-medium text-ink">{headline}</p>
+        {reason && <p>{reason}</p>}
+        {cancellation_note && (
+          <p className="mt-1 break-words">
+            <span className="font-medium">
+              {cancelled_by === "admin"
+                ? "Note from MedConnect: "
+                : cancelled_by === viewer
+                  ? "Your note: "
+                  : cancelled_by === "patient"
+                    ? "Patient's reason: "
+                    : "Doctor's note: "}
+            </span>
+            {cancellation_note}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
 import type { PublicReview, ReviewPage } from "@/lib/types";
 
 import { RatingSummaryView, ReviewItem } from "./rating";
-import { Alert, Button, Card } from "./ui";
+import { Alert, Button, Card, ErrorState, SectionHeading, Skeleton, SkeletonText } from "./ui";
 
 const PAGE_SIZE = 5;
 
@@ -16,6 +17,7 @@ export function DoctorReviews({ doctorId, doctorName }: { doctorId: number; doct
   const [more, setMore] = useState<{ id: number; items: PublicReview[]; page: number }>({ id: doctorId, items: [], page: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,12 +27,17 @@ export function DoctorReviews({ doctorId, doctorName }: { doctorId: number; doct
     return () => {
       cancelled = true;
     };
-  }, [doctorId]);
+  }, [doctorId, attempt]);
 
   const current = first?.id === doctorId ? first : null;
   const extra = more.id === doctorId ? more : { id: doctorId, items: [], page: 1 };
   const items = [...(current?.data?.items ?? []), ...extra.items];
   const total = current?.data?.total ?? 0;
+
+  function retry() {
+    setFirst(null);
+    setAttempt((n) => n + 1);
+  }
 
   async function loadMore() {
     setLoadingMore(true);
@@ -47,25 +54,37 @@ export function DoctorReviews({ doctorId, doctorName }: { doctorId: number; doct
   }
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">Patient reviews</h2>
-      <p className="mt-1 text-sm text-slate-600">Only patients who completed a visit with {doctorName} can leave a review.</p>
+    <Card as="section" className="scroll-mt-24">
+      <SectionHeading title="Patient reviews" subtitle={`Only patients who completed a visit with ${doctorName} can leave a review.`} />
       <div className="mt-5">
-        {!current && <p className="text-slate-500">Loading reviews…</p>}
-        {current?.error && <Alert tone="error">{current.error}</Alert>}
+        {!current && (
+          <div role="status" aria-live="polite" className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <span className="sr-only">Loading reviews…</span>
+            <div className="flex shrink-0 flex-col items-center gap-2 sm:w-36" aria-hidden>
+              <Skeleton className="h-10 w-16" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+            <SkeletonText lines={5} className="flex-1" />
+          </div>
+        )}
+        {current?.error && <ErrorState title="Reviews couldn't be loaded" message={current.error} onRetry={retry} />}
         {current?.data && <RatingSummaryView summary={current.data.summary} />}
       </div>
       {items.length > 0 && (
-        <div className="mt-4 divide-y divide-slate-200 border-t border-slate-200">
+        <div className="mt-5 divide-y divide-line border-t border-line">
           {items.map((r) => (
             <ReviewItem key={r.id} review={r} doctorName={doctorName} />
           ))}
         </div>
       )}
-      {moreError && <Alert tone="error">{moreError}</Alert>}
-      {items.length < total && (
-        <Button variant="secondary" onClick={loadMore} disabled={loadingMore} className="mt-2">
-          {loadingMore ? "Loading…" : `Show more reviews (${total - items.length} more)`}
+      {moreError && (
+        <Alert tone="error" className="mt-3" action={<Button variant="secondary" size="sm" onClick={loadMore} loading={loadingMore}>Try again</Button>}>
+          {moreError}
+        </Alert>
+      )}
+      {items.length < total && !moreError && (
+        <Button variant="secondary" onClick={loadMore} loading={loadingMore} className="mt-4" icon={<ChevronDown aria-hidden />}>
+          Show more reviews ({total - items.length} more)
         </Button>
       )}
     </Card>

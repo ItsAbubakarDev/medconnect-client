@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -11,7 +12,7 @@ import { useDiscardConfirm } from "@/lib/leave-guard";
 import type { AllergySeverity, EntryStatus, HealthEntry, HealthEntryKind } from "@/lib/types";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-import { Alert, Button, Field, Input, Textarea } from "../ui";
+import { Alert, Button, Checkbox, DialogShell, Field, IconButton, Input, Textarea, cx, useLockBodyScroll } from "../ui";
 
 const WORDS: Record<HealthEntryKind, { title: string; placeholder: string; date: string; details: string }> = {
   allergy: {
@@ -62,6 +63,18 @@ function initial(kind: HealthEntryKind, entry?: HealthEntry): Form {
   };
 }
 
+/** A radio that looks like a chip: the whole label is the tap target. */
+const optionClass = (selected: boolean, danger = false) =>
+  cx(
+    "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-field border px-3 py-2 text-sm font-medium transition-colors duration-150",
+    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600",
+    selected
+      ? danger
+        ? "border-danger-600 bg-danger-50 text-danger-800"
+        : "border-brand-700 bg-brand-50 text-brand-800"
+      : "border-line-strong text-ink hover:border-brand-400 hover:bg-brand-50",
+  );
+
 /** Add or edit one structured entry; the fields follow its kind. */
 export function EntryDialog({
   kind,
@@ -79,6 +92,7 @@ export function EntryDialog({
 }) {
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
+  useLockBodyScroll();
   const [form, setForm] = useState<Form>(() => initial(kind, entry));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,11 +114,15 @@ export function EntryDialog({
     askingRef.current = asking;
   });
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     first.current?.focus();
     // While "Discard your changes?" is open, Escape belongs to it.
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !askingRef.current && closeRef.current();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
 
   async function submit(e: FormEvent) {
@@ -138,23 +156,17 @@ export function EntryDialog({
   const ended = form.status === "stopped" || form.status === "resolved";
   return (
     <>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-        onMouseDown={() => !saving && requestClose()}
-      >
-        <div
-          ref={trapRef}
-          tabIndex={-1}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="entry-title"
-          className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6"
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <h2 id="entry-title" className="text-lg font-bold text-ink">
+      <DialogShell panelRef={trapRef} size="lg" labelledBy="entry-title" padded={false} onBackdrop={() => !saving && requestClose()}>
+        <div className="flex items-start gap-3 border-b border-line px-5 py-4 sm:px-6">
+          <h2 id="entry-title" className="min-w-0 flex-1 text-h4 text-ink">
             {entry ? "Edit" : "Add"} {KIND_LABELS[kind].one.toLowerCase()}
           </h2>
-          <form onSubmit={submit} className="mt-5 space-y-4">
+          <IconButton label="Close" size="sm" onClick={requestClose} disabled={saving} className="-mr-2 -mt-1 text-slate-500">
+            <X aria-hidden />
+          </IconButton>
+        </div>
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
             <Field label={words.title} htmlFor="e-title" required>
               <Input
                 ref={first}
@@ -170,15 +182,15 @@ export function EntryDialog({
             {kind === "allergy" && (
               <>
                 <fieldset>
-                  <legend className="mb-1.5 text-sm font-medium text-ink">
-                    How severe? <span className="text-red-600">*</span>
+                  <legend className="mb-1.5 text-sm font-semibold text-ink">
+                    How severe?{" "}
+                    <span className="text-danger-600" aria-hidden>
+                      *
+                    </span>
                   </legend>
                   <div className="grid grid-cols-3 gap-2">
                     {(["mild", "moderate", "severe"] as const).map((s) => (
-                      <label
-                        key={s}
-                        className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${form.severity === s ? (s === "severe" ? "border-red-600 bg-red-50 text-red-800" : "border-brand-700 bg-brand-50 text-brand-800") : "border-slate-300 text-ink"}`}
-                      >
+                      <label key={s} className={optionClass(form.severity === s, s === "severe")}>
                         <input
                           type="radio"
                           name="severity"
@@ -193,7 +205,7 @@ export function EntryDialog({
                     ))}
                   </div>
                 </fieldset>
-                <Field label="Reaction (optional)" htmlFor="e-reaction">
+                <Field label="Reaction" htmlFor="e-reaction" optional>
                   <Input
                     id="e-reaction"
                     maxLength={255}
@@ -207,7 +219,7 @@ export function EntryDialog({
 
             {kind === "medication" && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Dosage (optional)" htmlFor="e-dosage">
+                <Field label="Dosage" htmlFor="e-dosage" optional>
                   <Input
                     id="e-dosage"
                     maxLength={100}
@@ -216,7 +228,7 @@ export function EntryDialog({
                     onChange={(e) => set("dosage", e.target.value)}
                   />
                 </Field>
-                <Field label="How often (optional)" htmlFor="e-frequency">
+                <Field label="How often" htmlFor="e-frequency" optional>
                   <Input
                     id="e-frequency"
                     maxLength={100}
@@ -230,20 +242,17 @@ export function EntryDialog({
 
             {(kind === "medication" || kind === "condition") && (
               <fieldset>
-                <legend className="mb-1.5 text-sm font-medium text-ink">Status</legend>
-                <div className="flex gap-2">
+                <legend className="mb-1.5 text-sm font-semibold text-ink">Status</legend>
+                <div className="grid grid-cols-2 gap-2 sm:max-w-xs">
                   {(kind === "medication" ? (["active", "stopped"] as const) : (["active", "resolved"] as const)).map((s) => (
-                    <label
-                      key={s}
-                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${form.status === s ? "border-brand-700 bg-brand-50 text-brand-800" : "border-slate-300 text-ink"}`}
-                    >
+                    <label key={s} className={optionClass(form.status === s)}>
                       <input
                         type="radio"
                         name="status"
                         value={s}
                         checked={form.status === s}
                         onChange={() => set("status", s)}
-                        className="accent-brand-700"
+                        className="sr-only"
                       />
                       {s === "active"
                         ? kind === "medication"
@@ -282,7 +291,7 @@ export function EntryDialog({
               )}
             </div>
 
-            <Field label="Doctor or hospital (optional)" htmlFor="e-provider">
+            <Field label="Doctor or hospital" htmlFor="e-provider" optional>
               <Input
                 id="e-provider"
                 maxLength={255}
@@ -291,7 +300,7 @@ export function EntryDialog({
                 onChange={(e) => set("provider_name", e.target.value)}
               />
             </Field>
-            <Field label={`${words.details} (optional)`} htmlFor="e-details" hint={`${form.details.length}/5000`}>
+            <Field label={words.details} htmlFor="e-details" optional hint={`${form.details.length}/5000`}>
               <Textarea
                 id="e-details"
                 rows={kind === "note" ? 5 : 3}
@@ -300,31 +309,26 @@ export function EntryDialog({
                 onChange={(e) => set("details", e.target.value)}
               />
             </Field>
-            <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-              <input
-                type="checkbox"
-                checked={form.is_private}
-                onChange={(e) => set("is_private", e.target.checked)}
-                className="mt-1 accent-brand-700"
-              />
-              <span>
-                <span className="block text-sm font-medium text-ink">Keep private</span>
-                <span className="block text-sm text-slate-600">Never shared with a doctor automatically.</span>
-              </span>
-            </label>
+            <Checkbox
+              label="Keep private"
+              hint="Never shared with a doctor automatically."
+              className="rounded-card-sm border border-line px-3"
+              checked={form.is_private}
+              onChange={(e) => set("is_private", e.target.checked)}
+            />
 
             {error && <Alert tone="error">{error}</Alert>}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="secondary" onClick={requestClose} disabled={saving}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving || !form.title.trim() || (kind === "allergy" && !form.severity)}>
-                {saving ? "Saving…" : entry ? "Save changes" : "Add"}
-              </Button>
-            </div>
-          </form>
-        </div>
-      </div>
+          </div>
+          <div className="flex flex-col-reverse gap-2 border-t border-line bg-surface-tint px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+            <Button variant="secondary" onClick={requestClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={saving} disabled={!form.title.trim() || (kind === "allergy" && !form.severity)}>
+              {saving ? "Saving…" : entry ? "Save changes" : "Add"}
+            </Button>
+          </div>
+        </form>
+      </DialogShell>
       {discardDialog}
     </>
   );

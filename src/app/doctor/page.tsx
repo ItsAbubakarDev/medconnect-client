@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { CalendarCheck, CalendarPlus, CheckCircle2, Hourglass, RotateCcw, Star } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { CancelDialog } from "@/components/cancel-dialog";
@@ -15,9 +16,11 @@ import { RescheduleDialog } from "@/components/reschedule-dialog";
 import { PaymentBadge, StatusBadge, TypeBadge } from "@/components/status-badge";
 import {
   Alert,
+  Badge,
   Button,
   ButtonLink,
   Card,
+  Checkbox,
   Container,
   EmptyState,
   Field,
@@ -25,6 +28,10 @@ import {
   PageHeader,
   PageLoading,
   Select,
+  SkeletonList,
+  StatCard,
+  TabPanel,
+  Tabs,
   Textarea,
 } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
@@ -124,6 +131,20 @@ function AppointmentRow({
   const offeredByMe = requested && appointment.reschedule_requested_by === "doctor";
   const askedByPatient = requested && appointment.reschedule_requested_by !== "doctor";
   const payment = appointment.payment;
+  // The one action that matters most sits on top; everything else is a smaller secondary button.
+  const primary: "move" | "accept" | "call" | "complete" | "reopen" | "record" | null = askedByPatient
+    ? "move"
+    : status === "pending"
+      ? "accept"
+      : status === "confirmed" && appointment.consultation_type !== "clinic" && !assistant
+        ? "call"
+        : status === "confirmed"
+          ? "complete"
+          : status === "cancelled" && slot.is_blocked
+            ? "reopen"
+            : !assistant && (appointment.history_access?.open || appointment.has_consultation)
+              ? "record"
+              : null;
   const place =
     appointment.consultation_type === "clinic"
       ? appointment.practice?.facility?.name
@@ -134,9 +155,9 @@ function AppointmentRow({
   return (
     <Card className={highlighted ? "ring-2 ring-brand-600" : ""}>
       <div id={`appointment-${appointment.id}`} className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate text-lg font-semibold text-ink">
+            <p className="min-w-0 break-words text-lg font-semibold text-ink">
               {appointment.patient.full_name ?? `Patient #${appointment.patient_id}`}
             </p>
             <StatusBadge status={status} />
@@ -152,13 +173,21 @@ function AppointmentRow({
             {money(appointment.fee) && <span className="text-slate-500"> · {money(appointment.fee)}</span>}
           </p>
           {payment && payment.collector === "medconnect" && payment.status === "paid" && (
-            <p className="mt-1 text-sm text-emerald-700">Paid online to MedConnect{payment.settled_at ? " · settled with you" : " · held for you until settlement"}.</p>
+            <p className="mt-1 flex items-start gap-1.5 text-sm text-success-700">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>Paid online to MedConnect{payment.settled_at ? " · settled with you" : " · held for you until settlement"}.</span>
+            </p>
           )}
           {appointment.follow_up && (
-            <p className="mt-1 text-sm font-medium text-violet-800">
-              Follow-up of the {formatDate(appointment.follow_up.original_visit_date)} visit ·{" "}
-              {TYPE_LABELS[appointment.follow_up.consultation_type]} · {appointment.follow_up.fee_label}
-              {!appointment.follow_up.in_window && " · outside the window you recommended"}
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
+              <Badge tone="violet" icon={<RotateCcw aria-hidden />}>
+                Follow-up
+              </Badge>
+              <span className="min-w-0">
+                of the {formatDate(appointment.follow_up.original_visit_date)} visit · {TYPE_LABELS[appointment.follow_up.consultation_type]} ·{" "}
+                {appointment.follow_up.fee_label}
+                {!appointment.follow_up.in_window && " · outside the window you recommended"}
+              </span>
             </p>
           )}
           {appointment.notes && (
@@ -167,17 +196,21 @@ function AppointmentRow({
             </p>
           )}
           {askedByPatient && (
-            <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="move-request">
-              <p>
-                The patient asked to move this to <span className="font-semibold">{requestedWhen}</span>. It stays at the current
-                time until you answer.
-              </p>
-              {appointment.reschedule_note && <p className="mt-1 break-words">Their note: {appointment.reschedule_note}</p>}
+            <div className="mt-3" data-testid="move-request">
+              <Alert tone="warning">
+                <p>
+                  The patient asked to move this to <span className="font-semibold">{requestedWhen}</span>. It stays at the current
+                  time until you answer.
+                </p>
+                {appointment.reschedule_note && <p className="mt-1 break-words">Their note: {appointment.reschedule_note}</p>}
+              </Alert>
             </div>
           )}
           {offeredByMe && (
-            <div className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="move-offer">
-              You offered <span className="font-semibold">{requestedWhen}</span>. Waiting for the patient to accept it or keep the current time.
+            <div className="mt-3" data-testid="move-offer">
+              <Alert tone="info">
+                You offered <span className="font-semibold">{requestedWhen}</span>. Waiting for the patient to accept it or keep the current time.
+              </Alert>
             </div>
           )}
           <ClosingNote appointment={appointment} viewer="doctor" />
@@ -195,60 +228,95 @@ function AppointmentRow({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {!assistant && (appointment.history_access?.open || appointment.has_consultation) && (
-            <ButtonLink href={`/doctor/appointments/${appointment.id}`} variant="secondary">
-              {appointment.history_access?.open ? "Patient history" : "Your consultation record"}
+        <div className="flex shrink-0 flex-col gap-2 lg:w-60">
+          {primary === "move" && <Button onClick={() => setConfirming("move")}>Accept new time</Button>}
+          {primary === "accept" && <Button onClick={() => setConfirming("accept")}>Accept</Button>}
+          {primary === "call" && (
+            <ButtonLink href={`/appointments/${appointment.id}/call`}>
+              {appointment.consultation_type === "audio" ? "Join audio call" : "Join video call"}
             </ButtonLink>
           )}
-          {status === "pending" && <Button onClick={() => setConfirming("accept")}>Accept</Button>}
-          {offeredByMe && (
-            <Button variant="secondary" onClick={() => setConfirming("withdraw-offer")}>Withdraw the offer</Button>
-          )}
-          {(status === "pending" || status === "confirmed") && !requested && !started && (
-            <Button variant="secondary" onClick={() => setProposing(true)}>Offer another time</Button>
-          )}
-          {payment && payment.collector === "doctor" && payment.status === "pending" && status !== "cancelled" && (!assistant || canPayments) && (
-            <Button variant="secondary" onClick={() => setConfirming("paid")}>Mark fee paid</Button>
-          )}
-          {askedByPatient && (
-            <>
-              <Button onClick={() => setConfirming("move")}>Accept new time</Button>
-              <Button variant="secondary" onClick={() => setConfirming("decline-move")}>
-                Decline new time
-              </Button>
-            </>
-          )}
-          {status === "confirmed" && (
-            <>
-              {appointment.consultation_type !== "clinic" && !assistant && (
-                <ButtonLink href={`/appointments/${appointment.id}/call`}>
-                  {appointment.consultation_type === "audio" ? "Join audio call" : "Join video call"}
-                </ButtonLink>
-              )}
-              {started && (
-                <Button variant="secondary" onClick={() => setConfirming("no-show")}>Patient didn&apos;t come</Button>
-              )}
-              <Button
-                variant="secondary"
-                onClick={() => setConfirming("complete")}
-                disabled={!started}
-                title={started ? undefined : "Available once the appointment's start time has passed"}
-              >
-                Mark completed
-              </Button>
-            </>
-          )}
-          {(status === "pending" || status === "confirmed") && (
-            <Button variant="danger" onClick={() => onCancel(appointment)}>
-              Cancel
+          {primary === "complete" && (
+            <Button
+              onClick={() => setConfirming("complete")}
+              disabled={!started}
+              title={started ? undefined : "Available once the appointment's start time has passed"}
+            >
+              Mark completed
             </Button>
           )}
-          {status === "cancelled" && slot.is_blocked && (
-            <Button variant="secondary" onClick={() => setConfirming("reopen")} disabled={started}>
+          {primary === "reopen" && (
+            <Button variant="outline" onClick={() => setConfirming("reopen")} disabled={started}>
               Reopen this time
             </Button>
           )}
+          {primary === "record" && (
+            <ButtonLink href={`/doctor/appointments/${appointment.id}`} variant="outline">
+              {appointment.history_access?.open ? "Patient history" : "Your consultation record"}
+            </ButtonLink>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {primary !== "record" && !assistant && (appointment.history_access?.open || appointment.has_consultation) && (
+              <ButtonLink href={`/doctor/appointments/${appointment.id}`} variant="outline" size="sm">
+                {appointment.history_access?.open ? "Patient history" : "Your consultation record"}
+              </ButtonLink>
+            )}
+            {primary !== "accept" && status === "pending" && (
+              <Button variant="outline" size="sm" onClick={() => setConfirming("accept")}>
+                Accept
+              </Button>
+            )}
+            {primary !== "call" && status === "confirmed" && appointment.consultation_type !== "clinic" && !assistant && (
+              <ButtonLink href={`/appointments/${appointment.id}/call`} variant="outline" size="sm">
+                {appointment.consultation_type === "audio" ? "Join audio call" : "Join video call"}
+              </ButtonLink>
+            )}
+            {offeredByMe && (
+              <Button variant="secondary" size="sm" onClick={() => setConfirming("withdraw-offer")}>
+                Withdraw the offer
+              </Button>
+            )}
+            {(status === "pending" || status === "confirmed") && !requested && !started && (
+              <Button variant="secondary" size="sm" onClick={() => setProposing(true)}>
+                Offer another time
+              </Button>
+            )}
+            {payment && payment.collector === "doctor" && payment.status === "pending" && status !== "cancelled" && (!assistant || canPayments) && (
+              <Button variant="secondary" size="sm" onClick={() => setConfirming("paid")}>
+                Mark fee paid
+              </Button>
+            )}
+            {askedByPatient && (
+              <Button variant="secondary" size="sm" onClick={() => setConfirming("decline-move")}>
+                Decline new time
+              </Button>
+            )}
+            {status === "confirmed" && (
+              <>
+                {started && (
+                  <Button variant="secondary" size="sm" onClick={() => setConfirming("no-show")}>
+                    Patient didn&apos;t come
+                  </Button>
+                )}
+                {primary !== "complete" && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setConfirming("complete")}
+                    disabled={!started}
+                    title={started ? undefined : "Available once the appointment's start time has passed"}
+                  >
+                    Mark completed
+                  </Button>
+                )}
+              </>
+            )}
+            {(status === "pending" || status === "confirmed") && (
+              <Button variant="danger" size="sm" onClick={() => onCancel(appointment)}>
+                Cancel
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -441,26 +509,32 @@ function DoctorDashboard() {
   // The doctor's own profile (is the location set?) and rating, for the banner and tile.
   const [me, setMe] = useState<DoctorProfile | null>(null);
   const [reviews, setReviews] = useState<DoctorReviewPage | null>(null);
+  // The summary tiles' fetches fail quietly in the background; the first failure is shown with a retry.
+  const [statsError, setStatsError] = useState<string | null>(null);
   useEffect(() => {
     if (assistant) return; // the doctor's own profile and reviews aren't an assistant's
     let cancelled = false;
     api<DoctorProfile>("/doctors/me")
       .then((p) => !cancelled && setMe(p))
-      .catch(() => {});
+      .catch((e) => !cancelled && setStatsError(messageOf(e)));
     api<DoctorReviewPage>("/doctors/me/reviews?page_size=1")
       .then((r) => !cancelled && setReviews(r))
-      .catch(() => {});
+      .catch((e) => !cancelled && setStatsError(messageOf(e)));
     return () => {
       cancelled = true;
     };
-  }, [liveTick, assistant]);
+  }, [liveTick, assistant, version]);
 
   // Unfiltered "today and upcoming" view, for the summary tiles.
   useEffect(() => {
     let cancelled = false;
     api<DoctorAppointment[]>("/doctors/me/appointments")
-      .then((data) => !cancelled && setOverview(data))
-      .catch(() => {});
+      .then((data) => {
+        if (cancelled) return;
+        setOverview(data);
+        setStatsError(null);
+      })
+      .catch((e) => !cancelled && setStatsError(messageOf(e)));
     return () => {
       cancelled = true;
     };
@@ -484,8 +558,9 @@ function DoctorDashboard() {
   const filtered = statusFilter !== "" || dateFilter !== "";
 
   return (
-    <Container className="py-10">
+    <Container className="py-8 lg:py-10">
       <PageHeader
+        eyebrow="Doctor dashboard"
         title={assistant ? `Appointments · ${session?.assistantFor?.doctor_name ?? "Doctor"}` : displayName ? `Welcome, ${displayName}` : "Doctor dashboard"}
         subtitle={
           assistant
@@ -494,7 +569,7 @@ function DoctorDashboard() {
         }
         actions={
           !assistant || session?.assistantFor?.can_manage_schedule ? (
-            <ButtonLink href="/doctor/availability" variant="secondary">
+            <ButtonLink href="/doctor/availability" variant="secondary" icon={<CalendarPlus aria-hidden />}>
               Manage availability
             </ButtonLink>
           ) : undefined
@@ -533,56 +608,68 @@ function DoctorDashboard() {
         </div>
       )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Today's appointments", value: stats.today },
-          { label: "Awaiting your confirmation", value: stats.pending },
-          { label: "Confirmed upcoming", value: stats.confirmed },
-        ].map((s) => (
-          <Card key={s.label}>
-            <p className="text-sm text-slate-600">{s.label}</p>
-            <p className="mt-1 text-3xl font-bold text-ink">{overview ? s.value : "–"}</p>
-          </Card>
-        ))}
-        {!assistant && <Link href="/doctor/reviews" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-700">
-          <Card className="h-full hover:border-brand-600">
-            <p className="text-sm text-slate-600">Your rating</p>
-            <p className="mt-1 text-3xl font-bold text-ink">
-              {!reviews ? "–" : reviews.summary.average !== null ? `★ ${reviews.summary.average.toFixed(1)}` : "New"}
-            </p>
-            <p className="mt-1 text-sm text-slate-600">
-              {reviews && reviews.summary.count > 0
-                ? `${reviews.summary.count} review${reviews.summary.count === 1 ? "" : "s"}${reviews.unreplied ? ` · ${reviews.unreplied} to reply to` : ""}`
-                : "No reviews yet"}
-            </p>
-          </Card>
-        </Link>}
-      </div>
-
-      <div className="mt-8 flex gap-2 border-b border-slate-200" role="tablist">
-        {(assistant ? (["appointments"] as const) : (["appointments", "follow-ups"] as const)).map((v) => (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${view === v ? "border-brand-700 text-brand-800" : "border-transparent text-slate-600 hover:text-ink"}`}
-          >
-            {v === "appointments" ? "Appointments" : "Follow-ups"}
-          </button>
-        ))}
-      </div>
-
-      {view === "follow-ups" && (
+      {statsError && (
         <div className="mt-6">
-          <DoctorFollowUps liveTick={liveTick} />
+          <Alert
+            tone="error"
+            action={
+              <Button variant="secondary" size="sm" onClick={refresh}>
+                Try again
+              </Button>
+            }
+          >
+            Couldn&apos;t load your summary: {statsError}
+          </Alert>
         </div>
       )}
 
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Today's appointments" value={stats.today} icon={<CalendarCheck aria-hidden />} loading={!overview} />
+        <StatCard label="Awaiting your confirmation" value={stats.pending} icon={<Hourglass aria-hidden />} tone="warning" loading={!overview} />
+        <StatCard label="Confirmed upcoming" value={stats.confirmed} icon={<CheckCircle2 aria-hidden />} tone="success" loading={!overview} />
+        {!assistant && (
+          <StatCard
+            label="Your rating"
+            value={reviews?.summary.average !== null && reviews?.summary.average !== undefined ? reviews.summary.average.toFixed(1) : "New"}
+            hint={
+              reviews && reviews.summary.count > 0
+                ? `${reviews.summary.count} review${reviews.summary.count === 1 ? "" : "s"}${reviews.unreplied ? ` · ${reviews.unreplied} to reply to` : ""}`
+                : "No reviews yet"
+            }
+            icon={<Star aria-hidden />}
+            tone="accent"
+            href="/doctor/reviews"
+            loading={!reviews}
+          />
+        )}
+      </div>
+
+      <Tabs
+        className="mt-8"
+        label="Dashboard sections"
+        idBase="doctor-dashboard"
+        items={
+          assistant
+            ? [{ key: "appointments", label: "Appointments" }]
+            : [
+                { key: "appointments", label: "Appointments" },
+                { key: "follow-ups", label: "Follow-ups" },
+              ]
+        }
+        value={view}
+        onChange={setView}
+      />
+
+      {view === "follow-ups" && (
+        <TabPanel idBase="doctor-dashboard" value="follow-ups" className="mt-6">
+          <DoctorFollowUps liveTick={liveTick} />
+        </TabPanel>
+      )}
+
       {view === "appointments" && (
-        <>
-          <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-start">
-            <div className="sm:w-60">
+        <TabPanel idBase="doctor-dashboard" value="appointments">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[15rem_13rem_1fr_auto] lg:items-end">
+            <div>
               <Field label="Status" htmlFor="status-filter">
                 <Select
                   id="status-filter"
@@ -597,15 +684,17 @@ function DoctorDashboard() {
                 </Select>
               </Field>
             </div>
-            <div className="sm:w-52">
+            <div>
               <Field label="Date" htmlFor="date-filter" hint="Empty = today and upcoming">
                 <Input id="date-filter" type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm text-ink sm:mt-8">
-              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={moveRequestsOnly} onChange={(e) => setMoveRequestsOnly(e.target.checked)} />
-              Requests to change the time only
-            </label>
+            <Checkbox
+              label="Requests to change the time only"
+              checked={moveRequestsOnly}
+              onChange={(e) => setMoveRequestsOnly(e.target.checked)}
+              className="self-end sm:col-span-2 lg:col-span-1"
+            />
             {filtered && (
               <Button
                 variant="ghost"
@@ -613,7 +702,7 @@ function DoctorDashboard() {
                   setStatusFilter("");
                   setDateFilter("");
                 }}
-                className="sm:mt-7"
+                className="justify-self-start sm:col-span-2 lg:col-span-1"
               >
                 Clear filters
               </Button>
@@ -621,18 +710,42 @@ function DoctorDashboard() {
           </div>
 
           <div className="mt-6 grid gap-4">
-            {!current && <p className="text-slate-500">Loading appointments…</p>}
-            {current?.error && <Alert tone="error">{current.error}</Alert>}
+            {!current && <SkeletonList count={3} />}
+            {current?.error && (
+              <Alert
+                tone="error"
+                action={
+                  <Button variant="secondary" size="sm" onClick={refresh}>
+                    Try again
+                  </Button>
+                }
+              >
+                {current.error}
+              </Alert>
+            )}
             {current?.data?.length === 0 && (
-              <EmptyState title={filtered ? "No appointments match these filters" : "No upcoming appointments"}>
-                {!filtered && (
-                  <>
-                    Patients can book any time within your weekly hours.{" "}
-                    <Link href="/doctor/availability" className="font-semibold text-brand-700 hover:underline">
+              <EmptyState
+                title={filtered ? "No appointments match these filters" : "No upcoming appointments"}
+                illustration="calendar"
+                action={
+                  filtered ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setStatusFilter("");
+                        setDateFilter("");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <ButtonLink href="/doctor/availability" icon={<CalendarPlus aria-hidden />}>
                       Set your availability
-                    </Link>
-                  </>
-                )}
+                    </ButtonLink>
+                  )
+                }
+              >
+                {!filtered && "Patients can book any time within your weekly hours."}
               </EmptyState>
             )}
             {current?.data?.map((a) => (
@@ -648,7 +761,7 @@ function DoctorDashboard() {
               />
             ))}
           </div>
-        </>
+        </TabPanel>
       )}
 
       {cancelling && (

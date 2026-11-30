@@ -8,7 +8,7 @@ import type { FormEvent } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShareChooser } from "@/components/health/share-chooser";
 import { RequireRole } from "@/components/require-role";
-import { Alert, Button, ButtonLink, Card, Container, Field, PageLoading, Textarea } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Container, ErrorState, Field, PageHeader, PageLoading, SkeletonText, Textarea, cx, focusRing } from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
 import { formatDate, formatDayShort, formatTime } from "@/lib/format";
 import { STATUS_LABELS, TYPE_LABELS, windowLabel } from "@/lib/follow-ups";
@@ -26,7 +26,9 @@ function BookFollowUp({ visitId }: { visitId: number }) {
   const router = useRouter();
   const [state, setState] = useState<{ data?: FollowUpBooking; error?: string } | null>(null);
   const [version, setVersion] = useState(0);
-  const [history, setHistory] = useState<MedicalHistory | null>(null);
+  // The health record to choose what to share from: loading, loaded, or failed (with a retry).
+  const [history, setHistory] = useState<{ data?: MedicalHistory; error?: string } | null>(null);
+  const [historyTry, setHistoryTry] = useState(0);
   const [chosen, setChosen] = useState<number | null>(null);
   const [notes, setNotes] = useState<string | null>(null);
   const [excluded, setExcluded] = useState<Set<string> | null>(null);
@@ -56,21 +58,23 @@ function BookFollowUp({ visitId }: { visitId: number }) {
     let cancelled = false;
     api<MedicalHistory>(`/patients/me/history?person=${followUpPatient}`)
       .catch(() => api<MedicalHistory>("/patients/me/history"))
-      .then((h) => !cancelled && setHistory(h))
-      .catch(() => {});
+      .then((h) => !cancelled && setHistory({ data: h }))
+      .catch((e) => !cancelled && setHistory({ error: messageOf(e) }));
     return () => {
       cancelled = true;
     };
-  }, [followUpPatient]);
+  }, [followUpPatient, historyTry]);
 
   if (!state) return <PageLoading />;
   if (state.error || !state.data) {
     return (
-      <Container className="max-w-3xl py-16">
-        <Alert tone="error">{state.error}</Alert>
-        <ButtonLink href="/patient" variant="secondary" className="mt-6">
-          Back to My appointments
-        </ButtonLink>
+      <Container size="narrow" className="py-16">
+        <ErrorState title="This follow-up couldn't be opened" message={state.error} onRetry={() => { setState(null); setVersion((v) => v + 1); }} />
+        <div className="mt-6 text-center">
+          <ButtonLink href="/patient" variant="secondary">
+            Back to My appointments
+          </ButtonLink>
+        </div>
       </Container>
     );
   }
@@ -112,31 +116,28 @@ function BookFollowUp({ visitId }: { visitId: number }) {
   }
 
   return (
-    <Container className="max-w-3xl py-10">
-      <Link href="/patient" className="text-sm font-medium text-brand-700 hover:underline">
-        ← My appointments
-      </Link>
-      <h1 className="mt-4 text-2xl font-bold text-ink sm:text-3xl">Book your follow-up</h1>
-      <p className="mt-1 text-slate-600">
-        {doctorName}
-        {f.doctor_specialty ? `, ${f.doctor_specialty}` : ""} · after your visit on {formatDate(f.visit_date)}
-      </p>
+    <Container size="narrow" className="py-8 lg:py-10">
+      <PageHeader
+        back={{ href: "/patient", label: "My appointments" }}
+        title="Book your follow-up"
+        subtitle={`${doctorName}${f.doctor_specialty ? `, ${f.doctor_specialty}` : ""} · after your visit on ${formatDate(f.visit_date)}`}
+      />
 
       <Card className="mt-6">
-        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Reason</dt>
+            <dt className="text-eyebrow text-slate-500">Reason</dt>
             <dd className="mt-0.5 break-words font-semibold text-ink">{f.reason}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Recommended</dt>
+            <dt className="text-eyebrow text-slate-500">Recommended</dt>
             <dd className="mt-0.5 font-semibold text-ink">
               Around {formatDate(f.target_date)}
               <span className="block text-sm font-normal text-slate-600">{windowLabel(f)}</span>
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-slate-500">Consultation · fee</dt>
+            <dt className="text-eyebrow text-slate-500">Consultation · fee</dt>
             <dd className="mt-0.5 font-semibold text-ink">
               {TYPE_LABELS[f.consultation_type]}
               <span className="block text-sm font-normal text-slate-600">{f.fee_label}</span>
@@ -194,7 +195,7 @@ function BookFollowUp({ visitId }: { visitId: number }) {
               </Alert>
             )}
             <fieldset>
-              <legend className="mb-2 text-sm font-medium text-ink">
+              <legend className="mb-2 text-sm font-semibold text-ink">
                 {outside ? "Next available times" : "Free times in the window, nearest the recommended date first"}
               </legend>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -206,13 +207,17 @@ function BookFollowUp({ visitId }: { visitId: number }) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setChosen(s.id)}
-                      className={`rounded-lg border px-3 py-2 text-left text-sm ${active ? "border-brand-700 bg-brand-50 text-brand-800 ring-1 ring-brand-700" : "border-slate-300 text-ink hover:bg-slate-50"}`}
+                      className={cx(
+                        "min-h-11 rounded-field border px-3 py-2 text-left text-sm transition-colors duration-150",
+                        focusRing,
+                        active ? "border-brand-700 bg-brand-50 text-brand-800 ring-1 ring-brand-700" : "border-line-strong text-ink hover:border-brand-400 hover:bg-brand-50",
+                      )}
                     >
                       <span className="block font-semibold">{slotLabel(s)}</span>
                       {outside ? (
-                        <span className="block text-xs text-amber-800">Outside recommended window</span>
+                        <span className="block text-xs text-warning-800">Outside recommended window</span>
                       ) : (
-                        s.date === f.target_date && <span className="block text-xs text-emerald-800">Recommended day</span>
+                        s.date === f.target_date && <span className="block text-xs text-success-800">Recommended day</span>
                       )}
                     </button>
                   );
@@ -229,10 +234,27 @@ function BookFollowUp({ visitId }: { visitId: number }) {
               <Textarea id="fu-notes" rows={2} maxLength={1000} value={reason} onChange={(e) => setNotes(e.target.value)} />
             </Field>
 
-            {history ? (
-              <ShareChooser history={history} doctorName={doctorName} excluded={unticked} onChange={setExcluded} />
+            {history?.data ? (
+              <ShareChooser history={history.data} doctorName={doctorName} excluded={unticked} onChange={setExcluded} />
+            ) : history?.error ? (
+              <Alert
+                tone="error"
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => {
+                      setHistory(null);
+                      setHistoryTry((n) => n + 1);
+                    }}>
+                    Try again
+                  </Button>
+                }
+              >
+                Your health record couldn&apos;t be loaded, so you can&apos;t choose what to share yet: {history.error}
+              </Alert>
             ) : (
-              <p className="text-sm text-slate-500">Loading your health record…</p>
+              <div role="status" aria-live="polite" className="rounded-card-sm border border-line p-4">
+                <span className="sr-only">Loading your health record…</span>
+                <SkeletonText lines={2} />
+              </div>
             )}
 
             <Button type="submit" variant="accent" size="lg" className="w-full sm:w-auto" disabled={!selected}>
@@ -252,7 +274,7 @@ function BookFollowUp({ visitId }: { visitId: number }) {
           onConfirm={book}
           onClose={() => setConfirming(false)}
         >
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-slate-50 p-3">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-card-sm bg-surface-tint p-3">
             <dt className="text-slate-500">Doctor</dt>
             <dd className="break-words font-semibold text-ink">{doctorName}</dd>
             <dt className="text-slate-500">When</dt>

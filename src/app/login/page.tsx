@@ -6,7 +6,7 @@ import { Suspense, useState } from "react";
 import type { FormEvent } from "react";
 
 import { AuthCard } from "@/components/auth-card";
-import { Alert, Button, Field, Input, PageLoading } from "@/components/ui";
+import { Alert, Button, Field, Input, PageLoading, PasswordInput } from "@/components/ui";
 import { messageOf } from "@/lib/api";
 import { dashboardPath, useAuth } from "@/lib/auth";
 import { formatCountdown, useRetryCooldown } from "@/lib/use-retry-cooldown";
@@ -60,22 +60,15 @@ function LoginForm() {
           <Input id="email" type="text" inputMode="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Password" htmlFor="password">
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <div className="text-right">
-          <Link href="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">
+        <div className="flex justify-end">
+          <Link href="/forgot-password" className="inline-flex min-h-10 items-center text-sm font-semibold text-brand-700 hover:underline">
             Forgot password?
           </Link>
         </div>
         {error && <Alert tone={cooldown.secondsLeft ? "warning" : "error"}>{error}</Alert>}
-        <Button type="submit" className="w-full" size="lg" disabled={submitting || cooldown.secondsLeft > 0}>
+        <Button type="submit" className="w-full" size="lg" loading={submitting} disabled={cooldown.secondsLeft > 0}>
           {cooldown.secondsLeft ? `Try again in ${formatCountdown(cooldown.secondsLeft)}` : submitting ? "Logging in…" : "Log in"}
         </Button>
       </form>

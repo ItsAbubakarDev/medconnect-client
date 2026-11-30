@@ -1,12 +1,13 @@
 "use client";
 
+import { AlertTriangle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { messageOf } from "@/lib/api";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-import { Alert, Button } from "./ui";
+import { Alert, Button, DialogShell, useLockBodyScroll } from "./ui";
 
 // Clicks this soon after the dialog opens are ignored: a double-tap on the button that
 // opened it must neither confirm (if it lands on the confirm button) nor dismiss the question
@@ -42,6 +43,7 @@ export function ConfirmDialog({
   const safeButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   useFocusTrap(panel);
+  useLockBodyScroll();
   const openedAt = useRef(0);
   // Kept in refs so the focus/Escape setup runs once even if the parent re-renders.
   const onCloseRef = useRef(onClose);
@@ -78,43 +80,45 @@ export function ConfirmDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      onMouseDown={(e) => {
+    <DialogShell
+      panelRef={panel}
+      role="alertdialog"
+      size="md"
+      labelledBy="confirm-title"
+      describedBy="confirm-body"
+      onBackdrop={(e) => {
         e.preventDefault(); // a press here (e.g. a double-click's second click) mustn't pull focus off the dialog
         if (!busy && !justOpened()) onClose();
       }}
     >
-      <div
-        ref={panel}
-        tabIndex={-1}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-title"
-        aria-describedby="confirm-body"
-        className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <h2 id="confirm-title" className="text-lg font-bold text-ink">
-          {title}
-        </h2>
-        <div id="confirm-body" className="mt-2 space-y-2 text-sm text-slate-600">
-          {children}
-        </div>
-        {error && (
-          <div className="mt-4">
-            <Alert tone="error">{error}</Alert>
-          </div>
+      <div className="flex gap-4">
+        {tone === "danger" && (
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-danger-50 text-danger-600" aria-hidden>
+            <AlertTriangle className="size-6" />
+          </span>
         )}
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button ref={safeButton} variant="secondary" onClick={onClose} disabled={busy}>
-            {cancelLabel}
-          </Button>
-          <Button variant={tone} onClick={confirm} disabled={busy}>
-            {busy ? busyLabel : confirmLabel}
-          </Button>
+        <div className="min-w-0 flex-1">
+          <h2 id="confirm-title" className="text-h4 text-ink">
+            {title}
+          </h2>
+          <div id="confirm-body" className="mt-2 space-y-2 text-sm text-slate-600">
+            {children}
+          </div>
         </div>
       </div>
-    </div>
+      {error && (
+        <div className="mt-4">
+          <Alert tone="error">{error}</Alert>
+        </div>
+      )}
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button ref={safeButton} variant="secondary" onClick={onClose} disabled={busy}>
+          {cancelLabel}
+        </Button>
+        <Button variant={tone} onClick={confirm} loading={busy}>
+          {busy ? busyLabel : confirmLabel}
+        </Button>
+      </div>
+    </DialogShell>
   );
 }

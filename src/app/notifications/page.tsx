@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { NotificationItem } from "@/components/notifications";
 import { RequireRole } from "@/components/require-role";
-import { Alert, Button, Container, EmptyState, PageHeader } from "@/components/ui";
+import { Alert, Button, Card, Container, EmptyState, ErrorState, PageHeader, TabPanel, Tabs } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { useNotifications } from "@/lib/notifications";
 import type { AppNotification, NotificationPage } from "@/lib/types";
@@ -26,12 +26,34 @@ function query(filter: Filter, before?: number) {
   return `/notifications?${params}`;
 }
 
+/** Row-shaped placeholders that match NotificationItem's layout. */
+function RowsSkeleton() {
+  return (
+    <Card padding="none" className="overflow-hidden">
+      <ul role="status" aria-label="Loading notifications" className="divide-y divide-line">
+        {Array.from({ length: 5 }, (_, i) => (
+          <li key={i} className="flex gap-3 px-4 py-3" aria-hidden>
+            <div className="skeleton size-9 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-2 py-1">
+              <div className="skeleton h-3.5 w-2/5" />
+              <div className="skeleton h-3.5 w-4/5" />
+              <div className="skeleton h-3 w-1/5" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function NotificationsList() {
   const live = useNotifications();
   const version = live?.version ?? 0;
   const [filter, setFilter] = useState<Filter>("all");
   const [list, setList] = useState<ListState | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Bumped by "Try again": refetches the first page without waiting for a live change.
+  const [attempt, setAttempt] = useState(0);
 
   // The first page refetches whenever anything changes (a new notification, one read in
   // another tab); pages loaded further down are kept.
@@ -55,7 +77,7 @@ function NotificationsList() {
     return () => {
       cancelled = true;
     };
-  }, [filter, version]);
+  }, [filter, version, attempt]);
 
   async function loadMore() {
     if (!list?.items.length) return;
@@ -68,6 +90,11 @@ function NotificationsList() {
     } finally {
       setLoadingMore(false);
     }
+  }
+
+  function retry() {
+    setList((prev) => prev && { ...prev, error: undefined });
+    setAttempt((a) => a + 1);
   }
 
   const markLocal = (id?: number) =>
@@ -84,7 +111,7 @@ function NotificationsList() {
   const unread = live?.unreadCount ?? 0;
 
   return (
-    <Container className="py-10">
+    <Container size="narrow" className="py-8 lg:py-10">
       <PageHeader
         title="Notifications"
         subtitle={unread ? `${unread} unread` : "You're all caught up."}
@@ -102,43 +129,56 @@ function NotificationsList() {
         }
       />
 
-      <div className="mt-6 flex gap-2 border-b border-slate-200" role="tablist">
-        {(["all", "unread"] as const).map((f) => (
-          <button
-            key={f}
-            role="tab"
-            aria-selected={filter === f}
-            onClick={() => setFilter(f)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${filter === f ? "border-brand-700 text-brand-800" : "border-transparent text-slate-600 hover:text-ink"}`}
-          >
-            {f === "all" ? "All" : `Unread (${unread})`}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        className="mt-6"
+        label="Show"
+        idBase="notifications"
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { key: "all", label: "All" },
+          { key: "unread", label: "Unread", count: unread },
+        ]}
+      />
 
-      <div className="mt-6">
-        {!current && <p className="text-slate-500">Loading notifications…</p>}
-        {current?.error && <Alert tone="error">{current.error}</Alert>}
+      <TabPanel idBase="notifications" value={filter} className="mt-6">
+        {!current && <RowsSkeleton />}
+        {current?.error && current.items.length === 0 && <ErrorState message={current.error} onRetry={retry} />}
+        {current?.error && current.items.length > 0 && (
+          <Alert
+            tone="error"
+            className="mb-4"
+            action={
+              <Button variant="secondary" size="sm" onClick={retry}>
+                Try again
+              </Button>
+            }
+          >
+            {current.error}
+          </Alert>
+        )}
         {current && !current.error && current.items.length === 0 && (
-          <EmptyState title={filter === "unread" ? "No unread notifications" : "No notifications yet"}>
+          <EmptyState illustration="bell" title={filter === "unread" ? "No unread notifications" : "No notifications yet"}>
             Bookings, confirmations, cancellations and reminders for your appointments will show up here.
           </EmptyState>
         )}
         {current && current.items.length > 0 && (
-          <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
-            {current.items.map((n) => (
-              <NotificationItem key={n.id} notification={n} onRead={markLocal} />
-            ))}
-          </ul>
+          <Card padding="none" className="overflow-hidden">
+            <ul className="divide-y divide-line">
+              {current.items.map((n) => (
+                <NotificationItem key={n.id} notification={n} onRead={markLocal} />
+              ))}
+            </ul>
+          </Card>
         )}
         {current?.hasMore && (
           <div className="mt-4 text-center">
-            <Button variant="secondary" onClick={loadMore} disabled={loadingMore}>
+            <Button variant="secondary" onClick={loadMore} loading={loadingMore}>
               {loadingMore ? "Loading…" : "Show older"}
             </Button>
           </div>
         )}
-      </div>
+      </TabPanel>
     </Container>
   );
 }

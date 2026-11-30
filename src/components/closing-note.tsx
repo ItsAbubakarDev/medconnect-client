@@ -1,5 +1,7 @@
 "use client";
 
+import { Clock } from "lucide-react";
+
 import { clinicNow, formatDate, formatTime } from "@/lib/format";
 import type { Appointment } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
@@ -51,9 +53,11 @@ export function ClosingNote({ appointment: a, viewer }: { appointment: Appointme
       : "If the doctor hasn't confirmed it by the start time, the request expires.";
   }
   if (!text) return null;
+  const live = a.status === "confirmed" || a.status === "pending";
   return (
-    <p className={`mt-1 text-sm ${a.status === "confirmed" || a.status === "pending" ? "text-amber-800" : "text-slate-600"}`}>
-      {text}
+    <p className={`mt-1 flex items-start gap-1.5 text-sm ${live ? "text-warning-800" : "text-slate-600"}`}>
+      <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>{text}</span>
     </p>
   );
 }

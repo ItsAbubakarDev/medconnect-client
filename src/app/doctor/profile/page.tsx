@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { ArrowRight, ExternalLink, FileText, Save, Upload } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -15,11 +16,15 @@ import {
   ButtonLink,
   Card,
   Container,
+  EmptyState,
+  ErrorState,
   Field,
   Input,
   PageHeader,
   PageLoading,
   Select,
+  Skeleton,
+  SkeletonText,
   Textarea,
 } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
@@ -53,6 +58,7 @@ function Documents() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<DoctorDocument | null>(null);
+  const [opening, setOpening] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => api<DoctorDocument[]>("/doctors/me/documents").then(setDocs).catch((e) => setError(messageOf(e))), []);
@@ -78,34 +84,61 @@ function Documents() {
   }
 
   async function open(doc: DoctorDocument) {
-    const blob = await api<Blob>(`/doctors/me/documents/${doc.id}/file`, { responseType: "blob" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank", "noopener");
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setOpening(doc.id);
+    setError(null);
+    try {
+      const blob = await api<Blob>(`/doctors/me/documents/${doc.id}/file`, { responseType: "blob" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setError(`Couldn't open ${doc.original_filename}: ${messageOf(e)}`);
+    } finally {
+      setOpening(null);
+    }
   }
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">Verification documents</h2>
+    <Card as="section">
+      <h2 className="text-h3">Verification documents</h2>
       <p className="mt-1 text-sm text-slate-600">
         A copy of your degree or PMDC certificate (PDF or photo). Only you and MedConnect&apos;s reviewers see these.
       </p>
-      <ul className="mt-3 divide-y divide-slate-100">
-        {docs?.length === 0 && <li className="py-2 text-sm text-slate-500">No documents yet.</li>}
-        {docs?.map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <span>
-              <span className="font-medium text-ink">{DOC_KINDS[d.kind]}</span>{" "}
-              <span className="text-slate-600">· {d.original_filename}</span>
-            </span>
-            <span className="flex gap-2">
-              <Button size="sm" variant="ghost" onClick={() => open(d)}>Open</Button>
-              <Button size="sm" variant="ghost" onClick={() => setRemoving(d)}>Remove</Button>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3 flex flex-wrap items-end gap-3">
+      {docs === null && !error && (
+        <div className="mt-4 space-y-3" role="status" aria-label="Loading documents">
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+        </div>
+      )}
+      {docs?.length === 0 && (
+        <EmptyState compact illustration={null} title="No documents yet" className="mt-4">
+          Upload your degree or PMDC certificate below.
+        </EmptyState>
+      )}
+      {docs && docs.length > 0 && (
+        <ul className="mt-3 divide-y divide-line">
+          {docs.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span className="flex min-w-0 flex-1 items-start gap-2">
+                <FileText className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
+                <span className="min-w-0">
+                  <span className="font-medium text-ink">{DOC_KINDS[d.kind]}</span>{" "}
+                  <span className="break-all text-slate-600">· {d.original_filename}</span>
+                </span>
+              </span>
+              <span className="flex shrink-0 gap-2">
+                <Button size="sm" variant="outline" loading={opening === d.id} onClick={() => open(d)}>
+                  Open
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setRemoving(d)}>
+                  Remove
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-end">
         <Field label="Document type" htmlFor="doc-kind">
           <Select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value as keyof typeof DOC_KINDS)}>
             {Object.entries(DOC_KINDS).map(([k, label]) => (
@@ -113,13 +146,28 @@ function Documents() {
             ))}
           </Select>
         </Field>
-        <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+        <Button variant="secondary" loading={busy} icon={<Upload aria-hidden />} onClick={() => input.current?.click()}>
           {busy ? "Uploading…" : "Upload a document"}
         </Button>
         <input ref={input} type="file" className="sr-only" aria-label="Choose a document" accept="application/pdf,image/jpeg,image/png,image/webp"
           onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </div>
-      {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
+      {error && (
+        <div className="mt-3">
+          <Alert
+            tone="error"
+            action={
+              docs === null ? (
+                <Button variant="secondary" size="sm" onClick={load}>
+                  Try again
+                </Button>
+              ) : undefined
+            }
+          >
+            {error}
+          </Alert>
+        </div>
+      )}
       {removing && (
         <ConfirmDialog title="Remove this document?" confirmLabel="Remove" busyLabel="Removing…" tone="danger"
           onConfirm={async () => {
@@ -214,8 +262,8 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
           and set your hours, then submit your profile for review from your dashboard.
         </Alert>
       )}
-      <Card>
-        <h2 className="mb-3 text-lg font-semibold text-ink">Photo</h2>
+      <Card as="section">
+        <h2 className="mb-3 text-h3">Photo</h2>
         <PhotoUpload
           name={form.full_name}
           uploadPath="/doctors/me/photo"
@@ -225,9 +273,9 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
         />
         <p className="mt-2 text-xs text-slate-500">Shown to patients on your public page and in search results.</p>
       </Card>
-      <Card>
+      <Card as="section">
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
-          <h2 className="text-lg font-semibold text-ink sm:col-span-2">Professional details</h2>
+          <h2 className="text-h3 sm:col-span-2">Professional details</h2>
           <Field label="Title" htmlFor="title">
             <Select id="title" value={form.title} onChange={set("title")}>
               <option value="">—</option>
@@ -238,7 +286,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
           </Field>
           <Field label="Full name" htmlFor="full_name" required hint={locked.has("full_name") ? lockedHint : 'As patients should see it, e.g. "Ayesha Khan".'}>
             <Input id="full_name" required maxLength={255} value={form.full_name} onChange={set("full_name")} readOnly={locked.has("full_name")}
-              className={locked.has("full_name") ? "bg-slate-50 text-slate-600" : undefined} />
+              className={locked.has("full_name") ? "bg-surface-tint text-slate-600" : undefined} />
           </Field>
           <Field label="Gender" htmlFor="gender" hint="Patients can look for a female or male doctor.">
             <Select id="gender" value={form.gender} onChange={set("gender")}>
@@ -295,11 +343,11 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
             </Field>
           </div>
 
-          <h2 className="pt-2 text-lg font-semibold text-ink sm:col-span-2">PMDC registration</h2>
+          <h2 className="border-t border-line pt-5 text-h3 sm:col-span-2">PMDC registration</h2>
           <Field label="PMDC registration number" htmlFor="pmdc_number"
             hint={locked.has("pmdc_number") ? lockedHint : "MedConnect checks it on the PMDC register. Printed on your prescriptions."}>
             <Input id="pmdc_number" maxLength={30} pattern="[A-Za-z0-9/\- ]*" placeholder="e.g. 12345-P" value={form.pmdc_number}
-              onChange={set("pmdc_number")} readOnly={locked.has("pmdc_number")} className={locked.has("pmdc_number") ? "bg-slate-50 text-slate-600" : undefined} />
+              onChange={set("pmdc_number")} readOnly={locked.has("pmdc_number")} className={locked.has("pmdc_number") ? "bg-surface-tint text-slate-600" : undefined} />
           </Field>
           <Field label="Registration type" htmlFor="pmdc_registration_type">
             <Select id="pmdc_registration_type" value={form.pmdc_registration_type} onChange={set("pmdc_registration_type")}>
@@ -316,9 +364,15 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
           <div className="space-y-4 sm:col-span-2">
             {message && <Alert tone={message.tone}>{message.text}</Alert>}
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save profile"}</Button>
-              <ButtonLink href={`/doctors/${profile.id}`} variant="secondary">View public page</ButtonLink>
-              <ButtonLink href="/doctor/practices" variant="ghost">Clinics &amp; fees →</ButtonLink>
+              <Button type="submit" loading={saving} icon={<Save aria-hidden />}>
+                {saving ? "Saving…" : "Save profile"}
+              </Button>
+              <ButtonLink href={`/doctors/${profile.id}`} variant="secondary" icon={<ExternalLink aria-hidden />}>
+                View public page
+              </ButtonLink>
+              <ButtonLink href="/doctor/practices" variant="ghost" trailingIcon={<ArrowRight aria-hidden />}>
+                Clinics &amp; fees
+              </ButtonLink>
             </div>
           </div>
         </form>
@@ -331,6 +385,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
 function DoctorProfilePage() {
   const welcome = useSearchParams().get("welcome") === "1";
   const [state, setState] = useState<{ profile?: DoctorProfile; error?: string } | null>(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -340,14 +395,44 @@ function DoctorProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
 
   return (
-    <Container className="max-w-4xl py-10">
-      <PageHeader title="My profile" subtitle="Your public profile helps patients choose you." />
+    <Container size="narrow" className="py-8 lg:py-10">
+      <PageHeader eyebrow="Doctor dashboard" title="My profile" subtitle="Your public profile helps patients choose you." />
       <div className="mt-6">
-        {!state && <p className="text-slate-500">Loading profile…</p>}
-        {state?.error && <Alert tone="error">{state.error}</Alert>}
+        {!state && (
+          <div className="space-y-6" role="status" aria-label="Loading profile">
+            <Card>
+              <Skeleton className="h-5 w-24" />
+              <div className="mt-4 flex items-center gap-4">
+                <Skeleton className="size-20 rounded-full" />
+                <Skeleton className="h-11 w-32" />
+              </div>
+            </Card>
+            <Card>
+              <Skeleton className="h-5 w-48" />
+              <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-11 w-full" />
+                  </div>
+                ))}
+              </div>
+              <SkeletonText lines={3} className="mt-5" />
+            </Card>
+          </div>
+        )}
+        {state?.error && (
+          <ErrorState
+            message={state.error}
+            onRetry={() => {
+              setState(null);
+              setVersion((v) => v + 1);
+            }}
+          />
+        )}
         {state?.profile && <ProfileForm profile={state.profile} welcome={welcome} />}
       </div>
       {state?.profile && (

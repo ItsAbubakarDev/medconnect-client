@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
+import { FileText } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
 import { ConsultationForm } from "@/components/health/consultation-form";
@@ -12,7 +13,7 @@ import type { FileUrls } from "@/components/health/file-viewer";
 import { ConsultationCard, DocumentGroups, QuickGlance, Timeline } from "@/components/health/history-views";
 import { RequireRole } from "@/components/require-role";
 import { StatusBadge } from "@/components/status-badge";
-import { Alert, Card, Container, EmptyState, PageLoading } from "@/components/ui";
+import { Alert, Button, Card, Container, EmptyState, ErrorState, PageHeader, PageLoading, SectionHeading, TabPanel, Tabs, cx, focusRing } from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
 import { clinicToday, formatDate, formatTime, hasStarted } from "@/lib/format";
 import { documentTitle, formatSize } from "@/lib/health";
@@ -45,6 +46,8 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
   const [version, setVersion] = useState(0);
   // Documents shared in this appointment's video call (open for good, whatever the history access).
   const [callDocs, setCallDocs] = useState<CallDocument[]>([]);
+  // Side requests (own record, call documents) that failed: shown, not swallowed.
+  const [sideError, setSideError] = useState<string | null>(null);
   // The patient updating their history before the visit (a notification) shows up here.
   const liveTick = useLiveRefresh(120_000);
 
@@ -81,7 +84,7 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
           (list) => !cancelled && setPast(list),
         );
       })
-      .catch(() => {});
+      .catch((e) => !cancelled && setSideError(messageOf(e)));
     return () => {
       cancelled = true;
     };
@@ -91,7 +94,7 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
     let cancelled = false;
     api<CallDocument[]>(`/appointments/${appointmentId}/call-documents`)
       .then((list) => !cancelled && setCallDocs(list))
-      .catch(() => {});
+      .catch((e) => !cancelled && setSideError(messageOf(e)));
     return () => {
       cancelled = true;
     };
@@ -100,11 +103,9 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
   if (!history || (!own && !history.error && !history.closed && !history.data)) return <PageLoading />;
   if (history.error) {
     return (
-      <Container className="py-16">
-        <Alert tone="error">{history.error}</Alert>
-        <Link href="/doctor" className="mt-6 inline-block font-semibold text-brand-700 hover:underline">
-          ← Dashboard
-        </Link>
+      <Container className="py-8 lg:py-10">
+        <PageHeader title="Patient history" back={{ href: "/doctor", label: "Dashboard" }} />
+        <ErrorState className="mt-6" message={history.error} onRetry={() => setVersion((v) => v + 1)} />
       </Container>
     );
   }
@@ -128,28 +129,41 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
   };
 
   return (
-    <Container className="py-10">
-      <Link href="/doctor" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Dashboard
-      </Link>
-
-      <div className="mt-4 flex flex-col gap-2 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-ink sm:text-3xl">{patientName}</h1>
-          <p className="mt-1 text-slate-600">
+    <Container className="py-8 lg:py-10">
+      <PageHeader
+        back={{ href: "/doctor", label: "Dashboard" }}
+        eyebrow="Patient"
+        title={patientName}
+        subtitle={
+          <>
             {[data && age(data.patient.date_of_birth, now), data?.patient.gender].filter(Boolean).join(" · ")}
             {data && (data.patient.date_of_birth || data.patient.gender) ? " · " : ""}
             {appointment && `Appointment ${formatDate(appointment.date)} at ${formatTime(appointment.start_time)}`}
-          </p>
-          {(data?.patient.booked_by ?? own?.patient.booked_by) && (
-            <p className="mt-1 text-sm text-slate-600">
-              Booked by {data?.patient.booked_by ?? own?.patient.booked_by} — they manage this patient&apos;s account and join
-              the call.
-            </p>
-          )}
+            {(data?.patient.booked_by ?? own?.patient.booked_by) && (
+              <span className="mt-1 block text-sm">
+                Booked by {data?.patient.booked_by ?? own?.patient.booked_by} — they manage this patient&apos;s account and join
+                the call.
+              </span>
+            )}
+          </>
+        }
+        actions={appointment && <StatusBadge status={appointment.status} size="md" />}
+      />
+
+      {sideError && (
+        <div className="mt-6">
+          <Alert
+            tone="error"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => setVersion((v) => v + 1)}>
+                Try again
+              </Button>
+            }
+          >
+            Some of this page couldn&apos;t be loaded: {sideError}
+          </Alert>
         </div>
-        {appointment && <StatusBadge status={appointment.status} />}
-      </div>
+      )}
 
       {own?.follow_up_of && (
         <div className="mt-6">
@@ -171,21 +185,29 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
 
       {callDocs.length > 0 && (
         <section className="mt-6" aria-labelledby="call-docs-title">
-          <h2 id="call-docs-title" className="mb-2 text-lg font-semibold text-ink">
+          <h2 id="call-docs-title" className="mb-3 text-h3">
             Shared in the video call ({callDocs.length})
           </h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {callDocs.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
                   onClick={() => setViewing({ document: s.document, urls: callFileUrls(appointmentId, s.id) })}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-left hover:border-brand-700"
+                  className={cx(
+                    "flex min-h-11 w-full items-center gap-3 rounded-card-sm border border-line bg-surface px-4 py-3 text-left shadow-card transition-colors duration-150 hover:border-brand-300 hover:bg-brand-50",
+                    focusRing,
+                  )}
                 >
-                  <span className="block truncate font-semibold text-ink">{documentTitle(s.document)}</span>
-                  <span className="block truncate text-sm text-slate-600">
-                    {s.shared_by === "doctor" ? "Shared by you" : `Shared by ${s.shared_by_name ?? "the patient"}`} ·{" "}
-                    {formatSize(s.document.files.reduce((n, f) => n + f.size_bytes, 0))}
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-card-sm bg-brand-50 text-brand-700" aria-hidden>
+                    <FileText className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-ink">{documentTitle(s.document)}</span>
+                    <span className="block truncate text-sm text-slate-600">
+                      {s.shared_by === "doctor" ? "Shared by you" : `Shared by ${s.shared_by_name ?? "the patient"}`} ·{" "}
+                      {formatSize(s.document.files.reduce((n, f) => n + f.size_bytes, 0))}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -199,14 +221,14 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
           <Alert tone="info">{history.closed}</Alert>
           {/* The prescription doesn't depend on the patient sharing their history. */}
           <section aria-labelledby="rx-title">
-            <h2 id="rx-title" className="mb-3 text-lg font-semibold text-ink">
+            <h2 id="rx-title" className="mb-3 text-h3">
               Prescription
             </h2>
             <PrescriptionEditor appointmentId={appointmentId} legacyFallback={null} />
           </section>
           {past && past.length > 0 && (
             <section>
-              <h2 className="mb-3 text-lg font-semibold text-ink">Your consultation records with {patientName}</h2>
+              <SectionHeading title={`Your consultation records with ${patientName}`} className="mb-3" />
               <div className="grid gap-3">
                 {past.map((p) =>
                   p.consultation ? (
@@ -233,35 +255,40 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
           </p>
           <QuickGlance history={data} />
 
-          <div className="flex gap-2 overflow-x-auto border-b border-slate-200" role="tablist">
-            {(["timeline", "documents", "consultation"] as const).map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`-mb-px shrink-0 border-b-2 px-4 py-2 text-sm font-semibold ${tab === t ? "border-brand-700 text-brand-800" : "border-transparent text-slate-600 hover:text-ink"}`}
-              >
-                {t === "timeline"
-                  ? "History timeline"
-                  : t === "documents"
-                    ? `Documents (${data.documents.length})`
-                    : "Prescription"}
-              </button>
-            ))}
-          </div>
+          <Tabs<Tab>
+            label="Patient history"
+            idBase="patient-history"
+            items={[
+              { key: "timeline", label: "History timeline" },
+              { key: "documents", label: "Documents", count: data.documents.length },
+              { key: "consultation", label: "Prescription" },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
 
-          {tab === "timeline" && <Timeline history={data} onOpenDocument={(d) => openDoc(d)} />}
-          {tab === "documents" && (
-            <DocumentGroups
-              documents={data.documents}
-              onOpen={openDoc}
-              empty={<EmptyState title="The patient hasn't shared any documents" />}
-            />
+          {tab === "timeline" && (
+            <TabPanel idBase="patient-history" value="timeline">
+              <Timeline history={data} onOpenDocument={(d) => openDoc(d)} />
+            </TabPanel>
           )}
-          {tab === "consultation" && <ScribeNotesPanel appointmentId={appointmentId} />}
+          {tab === "documents" && (
+            <TabPanel idBase="patient-history" value="documents">
+              <DocumentGroups
+                documents={data.documents}
+                onOpen={openDoc}
+                empty={
+                  <EmptyState title="The patient hasn't shared any documents" illustration="records" compact>
+                    Anything they share for this appointment shows up here.
+                  </EmptyState>
+                }
+              />
+            </TabPanel>
+          )}
           {tab === "consultation" && (
-            <PrescriptionEditor
+            <TabPanel idBase="patient-history" value="consultation" className="space-y-6">
+              <ScribeNotesPanel appointmentId={appointmentId} />
+              <PrescriptionEditor
               appointmentId={appointmentId}
               legacyFallback={
                 // A record written before prescriptions existed keeps its own form.
@@ -280,7 +307,8 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
                   </Card>
                 )
               }
-            />
+              />
+            </TabPanel>
           )}
         </div>
       )}

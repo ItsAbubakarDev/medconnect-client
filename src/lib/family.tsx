@@ -1,8 +1,11 @@
 "use client";
 
+import { Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { Badge } from "@/components/ui";
 
 import { api, messageOf } from "./api";
 import { clinicToday } from "./format";
@@ -172,8 +175,8 @@ export function ForBadge({ person }: { person: Person | null | undefined }) {
   const label = forWhom(person);
   if (!label) return null;
   return (
-    <span className="inline-flex items-center rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
+    <Badge tone="info" icon={<Users aria-hidden />}>
       {label}
-    </span>
+    </Badge>
   );
 }

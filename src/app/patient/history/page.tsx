@@ -1,7 +1,8 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Lock, LockOpen, Plus, Upload } from "lucide-react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -14,13 +15,21 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Container,
+  Dialog,
   EmptyState,
+  ErrorState,
   Field,
   Input,
   PageHeader,
   PageLoading,
   Select,
+  Skeleton,
+  SkeletonCard,
+  SkeletonText,
+  TabPanel,
+  Tabs,
   Textarea,
 } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
@@ -29,7 +38,6 @@ import { BLOOD_GROUPS, DOCUMENT_LABELS, KIND_LABELS, documentTitle } from "@/lib
 import type { TimelineItem } from "@/lib/health";
 import { PersonSwitcher, firstName, useFamily, usePerson, whose, withPerson } from "@/lib/family";
 import { useDiscardConfirm, useLeaveGuard } from "@/lib/leave-guard";
-import { useFocusTrap } from "@/lib/use-focus-trap";
 import { useLiveRefresh } from "@/lib/use-live-refresh";
 import type {
   BloodGroup,
@@ -50,8 +58,9 @@ function PrivacyButton({ isPrivate, onToggle }: { isPrivate: boolean; onToggle: 
     <Button
       variant="secondary"
       size="sm"
-      disabled={busy}
+      loading={busy}
       aria-pressed={isPrivate}
+      icon={isPrivate ? <Lock aria-hidden /> : <LockOpen aria-hidden />}
       title={isPrivate ? "Private: never shared automatically" : "Shared with your doctors through appointments"}
       onClick={async () => {
         setBusy(true);
@@ -62,7 +71,7 @@ function PrivacyButton({ isPrivate, onToggle }: { isPrivate: boolean; onToggle: 
         }
       }}
     >
-      {isPrivate ? "🔒 Private" : "Make private"}
+      {isPrivate ? "Private" : "Make private"}
     </Button>
   );
 }
@@ -105,8 +114,8 @@ function ProfileCard({ history, personId, onSaved }: { history: MedicalHistory; 
   }
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">Basic medical profile</h2>
+    <Card as="section">
+      <h2 className="text-h4 text-ink">Basic medical profile</h2>
       <form onSubmit={save} className="mt-4 grid gap-4 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:items-end">
         <Field label="Blood group" htmlFor="p-blood">
           <Select
@@ -146,18 +155,16 @@ function ProfileCard({ history, personId, onSaved }: { history: MedicalHistory; 
             onChange={(e) => setForm((f) => ({ ...f, weight_kg: e.target.value }))}
           />
         </Field>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" loading={saving}>
           {saving ? "Saving…" : "Save"}
         </Button>
-        <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-4">
-          <input
-            type="checkbox"
-            checked={form.is_private}
-            onChange={(e) => setForm((f) => ({ ...f, is_private: e.target.checked }))}
-            className="accent-brand-700"
-          />
-          Keep these private (not shared with doctors automatically)
-        </label>
+        <Checkbox
+          className="sm:col-span-4"
+          label="Keep these private"
+          hint="Not shared with doctors automatically."
+          checked={form.is_private}
+          onChange={(e) => setForm((f) => ({ ...f, is_private: e.target.checked }))}
+        />
       </form>
       {message && (
         <div className="mt-3">
@@ -179,8 +186,6 @@ function DocumentEditDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const trapRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(trapRef);
   const [form, setForm] = useState({
     document_type: d.document_type,
     report_date: d.report_date,
@@ -191,7 +196,7 @@ function DocumentEditDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [initial] = useState(form);
-  const { requestClose, discardDialog } = useDiscardConfirm(JSON.stringify(form) !== JSON.stringify(initial), onClose);
+  const { requestClose, discardDialog, asking } = useDiscardConfirm(JSON.stringify(form) !== JSON.stringify(initial), onClose);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -208,91 +213,103 @@ function DocumentEditDialog({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-        onMouseDown={() => !saving && requestClose()}
+      <Dialog
+        title="Edit document details"
+        onClose={requestClose}
+        size="lg"
+        // While "Discard your changes?" is on top, Escape and the backdrop belong to it.
+        busy={saving || asking}
+        footer={
+          <>
+            <Button variant="secondary" onClick={requestClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="doc-edit-form" loading={saving}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
+          </>
+        }
       >
-        <div
-          ref={trapRef}
-          tabIndex={-1}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="doc-edit-title"
-          className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6"
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <h2 id="doc-edit-title" className="text-lg font-bold text-ink">
-            Edit document details
-          </h2>
-          <form onSubmit={save} className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Type" htmlFor="d-type">
-                <Select
-                  id="d-type"
-                  value={form.document_type}
-                  onChange={(e) => setForm((f) => ({ ...f, document_type: e.target.value as DocumentType }))}
-                >
-                  {(Object.keys(DOCUMENT_LABELS) as DocumentType[]).map((t) => (
-                    <option key={t} value={t}>
-                      {DOCUMENT_LABELS[t]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Date of the report" htmlFor="d-date">
-                <Input
-                  id="d-date"
-                  type="date"
-                  required
-                  max={clinicToday()}
-                  value={form.report_date}
-                  onChange={(e) => setForm((f) => ({ ...f, report_date: e.target.value }))}
-                />
-              </Field>
-            </div>
-            <Field label="Title" htmlFor="d-title">
+        <form id="doc-edit-form" onSubmit={save} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Type" htmlFor="d-type">
+              <Select
+                id="d-type"
+                data-autofocus
+                value={form.document_type}
+                onChange={(e) => setForm((f) => ({ ...f, document_type: e.target.value as DocumentType }))}
+              >
+                {(Object.keys(DOCUMENT_LABELS) as DocumentType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {DOCUMENT_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Date of the report" htmlFor="d-date">
               <Input
-                id="d-title"
-                maxLength={200}
-                value={form.title}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                id="d-date"
+                type="date"
+                required
+                max={clinicToday()}
+                value={form.report_date}
+                onChange={(e) => setForm((f) => ({ ...f, report_date: e.target.value }))}
               />
             </Field>
-            <Field label="Doctor or hospital" htmlFor="d-provider">
-              <Input
-                id="d-provider"
-                maxLength={255}
-                value={form.provider_name}
-                onChange={(e) => setForm((f) => ({ ...f, provider_name: e.target.value }))}
-              />
-            </Field>
-            <Field label="Description" htmlFor="d-desc">
-              <Textarea
-                id="d-desc"
-                rows={3}
-                maxLength={5000}
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              />
-            </Field>
-            {error && <Alert tone="error">{error}</Alert>}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="secondary" onClick={requestClose} disabled={saving}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
-            </div>
-          </form>
-        </div>
-      </div>
+          </div>
+          <Field label="Title" htmlFor="d-title">
+            <Input
+              id="d-title"
+              maxLength={200}
+              value={form.title}
+              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            />
+          </Field>
+          <Field label="Doctor or hospital" htmlFor="d-provider">
+            <Input
+              id="d-provider"
+              maxLength={255}
+              value={form.provider_name}
+              onChange={(e) => setForm((f) => ({ ...f, provider_name: e.target.value }))}
+            />
+          </Field>
+          <Field label="Description" htmlFor="d-desc">
+            <Textarea
+              id="d-desc"
+              rows={3}
+              maxLength={5000}
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            />
+          </Field>
+          {error && <Alert tone="error">{error}</Alert>}
+        </form>
+      </Dialog>
       {discardDialog}
     </>
   );
 }
 
-type Dialog =
+/** Placeholder shaped like the overview while the record loads. */
+function RecordSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-6">
+      <span className="sr-only">Loading health record…</span>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="rounded-card border border-line bg-surface p-4" aria-hidden>
+            <Skeleton className="h-3 w-20" />
+            <SkeletonText lines={2} className="mt-3" />
+          </div>
+        ))}
+      </div>
+      <SkeletonCard />
+      <SkeletonCard />
+    </div>
+  );
+}
+
+type DialogState =
   | { type: "entry"; kind: HealthEntryKind; entry?: HealthEntry }
   | { type: "upload"; addTo?: MedicalDocument }
   | { type: "edit-document"; document: MedicalDocument }
@@ -303,12 +320,12 @@ type Dialog =
   | { type: "stop-medication"; entry: HealthEntry };
 
 function HealthRecord() {
-  const { family, error } = useFamily();
+  const { family, error, reload } = useFamily();
   const { person, personId, setPerson } = usePerson(family);
   if (error && !family) {
     return (
       <Container className="py-16">
-        <Alert tone="error">{error}</Alert>
+        <ErrorState title="Your health record couldn't be opened" message={error} onRetry={reload} />
       </Container>
     );
   }
@@ -331,7 +348,7 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
   const [tab, setTab] = useState<Tab>(requested === "timeline" || requested === "documents" ? requested : "overview");
   const [history, setHistory] = useState<{ data?: MedicalHistory; error?: string } | null>(null);
   const [version, setVersion] = useState(0);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
   // A doctor adding a consultation record (a notification) shows up without a reload.
   const liveTick = useLiveRefresh(60_000);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -350,6 +367,10 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
   const close = () => setDialog(null);
   const doneAndReload = () => {
     setDialog(null);
+    reload();
+  };
+  const retry = () => {
+    setHistory(null);
     reload();
   };
 
@@ -449,7 +470,7 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
   };
 
   return (
-    <Container className="py-10">
+    <Container className="py-8 lg:py-10">
       <PageHeader
         title={person.is_account_holder ? "My health record" : `${firstName(person.full_name)}'s health record`}
         subtitle={
@@ -458,7 +479,7 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
             : `Only you can change it. When you book for ${firstName(person.full_name)}, it's shared with that doctor — except anything you keep private.`
         }
         actions={
-          <Button onClick={() => setDialog({ type: "upload" })} disabled={!data}>
+          <Button onClick={() => setDialog({ type: "upload" })} disabled={!data} icon={<Upload aria-hidden />}>
             Upload document
           </Button>
         }
@@ -466,27 +487,22 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
 
       {switcher}
 
-      <div className="mt-6 flex gap-2 overflow-x-auto border-b border-slate-200" role="tablist">
-        {(["overview", "timeline", "documents"] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`-mb-px shrink-0 border-b-2 px-4 py-2 text-sm font-semibold ${tab === t ? "border-brand-700 text-brand-800" : "border-transparent text-slate-600 hover:text-ink"}`}
-          >
-            {t === "overview"
-              ? "Overview"
-              : t === "timeline"
-                ? `Timeline${counts ? ` (${counts.timeline})` : ""}`
-                : `Documents${counts ? ` (${counts.documents})` : ""}`}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        className="mt-6"
+        label="Health record"
+        idBase="record"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: "overview", label: "Overview" },
+          { key: "timeline", label: "Timeline", count: counts?.timeline ?? null },
+          { key: "documents", label: "Documents", count: counts?.documents ?? null },
+        ]}
+      />
 
-      <div className="mt-6">
-        {!history && <p className="text-slate-500">Loading {whose(person)} health record…</p>}
-        {history?.error && <Alert tone="error">{history.error}</Alert>}
+      <TabPanel idBase="record" value={tab} className="mt-6">
+        {!history && <RecordSkeleton />}
+        {history?.error && <ErrorState title={`${whose(person, true)} health record couldn't be loaded`} message={history.error} onRetry={retry} />}
 
         {data && tab === "overview" && (
           <div className="space-y-6">
@@ -495,17 +511,17 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
             {KINDS.map((kind) => {
               const list = data.entries.filter((e) => e.kind === kind);
               return (
-                <Card key={kind}>
+                <Card key={kind} as="section">
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-lg font-semibold text-ink">{KIND_LABELS[kind].many}</h2>
-                    <Button variant="secondary" size="sm" onClick={() => setDialog({ type: "entry", kind })}>
-                      + Add {KIND_LABELS[kind].one.toLowerCase()}
+                    <h2 className="text-h4 text-ink">{KIND_LABELS[kind].many}</h2>
+                    <Button variant="secondary" size="sm" icon={<Plus aria-hidden />} onClick={() => setDialog({ type: "entry", kind })}>
+                      Add {KIND_LABELS[kind].one.toLowerCase()}
                     </Button>
                   </div>
                   {list.length === 0 ? (
                     <p className="mt-3 text-sm text-slate-500">Nothing added yet.</p>
                   ) : (
-                    <ul className="mt-2 divide-y divide-slate-100">
+                    <ul className="mt-2 divide-y divide-line">
                       {list.map((e) => (
                         <EntryRow key={e.id} entry={e} actions={entryActions(e)} />
                       ))}
@@ -515,9 +531,9 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
               );
             })}
             <section>
-              <h2 className="mb-3 text-lg font-semibold text-ink">Consultation records</h2>
+              <h2 className="mb-3 text-h3 text-ink">Consultation records</h2>
               {data.consultations.length === 0 ? (
-                <EmptyState title="No consultation records yet">
+                <EmptyState title="No consultation records yet" illustration="doctor" compact>
                   After a consultation, your doctor&apos;s record appears here.
                 </EmptyState>
               ) : (
@@ -557,13 +573,21 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
             onOpen={(d, fileId) => setDialog({ type: "view", document: d, fileId })}
             actionsFor={documentActions}
             empty={
-              <EmptyState title="No documents yet">
+              <EmptyState
+                title="No documents yet"
+                illustration="records"
+                action={
+                  <Button icon={<Upload aria-hidden />} onClick={() => setDialog({ type: "upload" })}>
+                    Upload document
+                  </Button>
+                }
+              >
                 Upload lab reports, prescriptions, X-rays and scans — including DICOM images from a hospital CD.
               </EmptyState>
             }
           />
         )}
-      </div>
+      </TabPanel>
 
       {dialog?.type === "entry" && (
         <EntryDialog kind={dialog.kind} entry={dialog.entry} personId={personId} onClose={close} onSaved={doneAndReload} />

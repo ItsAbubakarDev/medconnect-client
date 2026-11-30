@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-export function Logo() {
+export function Logo({ className = "" }: { className?: string }) {
   return (
-    <Link href="/" className="flex items-center gap-2 text-lg font-bold text-ink">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white" aria-hidden>
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-          <path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z" />
+    <Link href="/" className={`inline-flex shrink-0 items-center gap-2 rounded-field text-lg font-extrabold tracking-tight text-ink ${className}`} aria-label="MedConnect home">
+      <span className="flex size-9 items-center justify-center rounded-card-sm bg-gradient-to-br from-brand-600 to-brand-800 text-white shadow-card" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 5v14M5 12h14" />
+          <path d="M12 5v14M5 12h14" strokeWidth="2.4" />
         </svg>
       </span>
       <span>

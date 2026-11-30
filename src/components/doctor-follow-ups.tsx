@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FileText } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
@@ -10,7 +11,7 @@ import type { FollowUp, FollowUpStatus } from "@/lib/types";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { FollowUpStatusBadge } from "./follow-ups-card";
-import { Alert, Button, Card, EmptyState, Field, Select } from "./ui";
+import { Button, ButtonLink, Card, EmptyState, ErrorState, Field, Select, Skeleton, SkeletonList } from "./ui";
 
 const FILTERS: ("" | FollowUpStatus)[] = ["", "recommended", "booked", "dismissed", "expired", "completed"];
 
@@ -31,8 +32,18 @@ export function DoctorFollowUps({ liveTick }: { liveTick: number }) {
     };
   }, [version, liveTick]);
 
-  if (!list) return <p className="text-slate-500">Loading follow-ups…</p>;
-  if (list.error) return <Alert tone="error">{list.error}</Alert>;
+  if (!list) {
+    return (
+      <div className="space-y-4" role="status" aria-label="Loading follow-ups">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <Skeleton className="h-4 w-72 max-w-full" />
+          <Skeleton className="h-11 w-full sm:w-56" />
+        </div>
+        <SkeletonList count={2} />
+      </div>
+    );
+  }
+  if (list.error) return <ErrorState message={list.error} onRetry={() => setVersion((v) => v + 1)} />;
   const all = list.data ?? [];
   const shown = filter ? all.filter((f) => f.status === filter) : all;
   const count = (s: FollowUpStatus) => all.filter((f) => f.status === s).length;
@@ -57,7 +68,18 @@ export function DoctorFollowUps({ liveTick }: { liveTick: number }) {
         </div>
       </div>
       {shown.length === 0 ? (
-        <EmptyState title={all.length === 0 ? "No follow-ups recommended yet" : "None with this status"}>
+        <EmptyState
+          compact
+          illustration="calendar"
+          title={all.length === 0 ? "No follow-ups recommended yet" : "None with this status"}
+          action={
+            all.length > 0 ? (
+              <Button variant="secondary" size="sm" onClick={() => setFilter("")}>
+                Show all follow-ups
+              </Button>
+            ) : undefined
+          }
+        >
           {all.length === 0 && "Recommend one in a consultation record and it appears here until the patient comes back."}
         </EmptyState>
       ) : (
@@ -65,9 +87,9 @@ export function DoctorFollowUps({ liveTick }: { liveTick: number }) {
           {shown.map((f) => (
             <Card key={f.id}>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-lg font-semibold text-ink">
+                    <span className="min-w-0 break-words text-lg font-semibold text-ink">
                       {f.patient_name ?? `Patient #${f.patient_id}`}
                     </span>
                     <FollowUpStatusBadge status={f.status} />
@@ -90,12 +112,9 @@ export function DoctorFollowUps({ liveTick }: { liveTick: number }) {
                   )}
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  <Link
-                    href={`/doctor/appointments/${f.appointment_id}?tab=consultation`}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-ink hover:bg-slate-50"
-                  >
+                  <ButtonLink href={`/doctor/appointments/${f.appointment_id}?tab=consultation`} variant="secondary" size="sm" icon={<FileText aria-hidden />}>
                     Consultation record
-                  </Link>
+                  </ButtonLink>
                   {f.can_edit && (
                     <Button variant="danger" size="sm" onClick={() => setRemoving(f)}>
                       Remove

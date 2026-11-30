@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Banknote, Check, Copy, CreditCard } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { api, messageOf } from "@/lib/api";
@@ -8,7 +9,35 @@ import { METHOD_LABELS, useDiscovery } from "@/lib/discovery";
 import { formatFee } from "@/lib/format";
 import type { Appointment, PaymentMethod } from "@/lib/types";
 
-import { Alert, Button, Field, Input, Select } from "./ui";
+import { Alert, Button, Card, Field, IconButton, Input, Select, Stepper } from "./ui";
+
+const STEPS = ["Choose method", "Pay", "Send reference", "Being checked"];
+
+/** Copies `value` to the clipboard and says "Copied" for a moment. */
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <IconButton
+      label={copied ? "Copied" : label}
+      size="sm"
+      variant="subtle"
+      className={copied ? "text-success-700" : ""}
+      onClick={() =>
+        navigator.clipboard
+          ?.writeText(value)
+          .then(() => setCopied(true))
+          .catch(() => {})
+      }
+    >
+      {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+    </IconButton>
+  );
+}
 
 /**
  * Paying for an online consultation: MedConnect's one account (JazzCash / Easypaisa / bank),
@@ -30,17 +59,23 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
 
   if (p.collector === "doctor") {
     return (
-      <p className="mt-2 text-sm text-slate-600">
-        Fee {amount}: {p.status === "paid" ? "paid at the clinic." : p.status === "cancelled" ? "nothing to pay." : "pay at the clinic (cash)."}
-        {p.refund_due && " A refund is due from the clinic."}
+      <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-600">
+        <Banknote className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          Fee {amount}: {p.status === "paid" ? "paid at the clinic." : p.status === "cancelled" ? "nothing to pay." : "pay at the clinic (cash)."}
+          {p.refund_due && " A refund is due from the clinic."}
+        </span>
       </p>
     );
   }
   if (p.status === "paid" || p.status === "refunded" || p.status === "partially_refunded") {
     return (
-      <p className="mt-2 text-sm text-emerald-800">
-        {p.status === "paid" ? `Paid ${amount} to MedConnect.` : `Refunded ${formatFee(p.refunded_amount ?? p.amount)}.`}
-        {p.refund_due && " Your refund is on its way."}
+      <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-success-800">
+        <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>
+          {p.status === "paid" ? `Paid ${amount} to MedConnect.` : `Refunded ${formatFee(p.refunded_amount ?? p.amount)}.`}
+          {p.refund_due && " Your refund is on its way."}
+        </span>
       </p>
     );
   }
@@ -73,49 +108,89 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
 
   if (waiting) {
     return (
-      <div className="mt-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
-        Thank you — MedConnect is checking your {METHOD_LABELS[p.method]} payment of {amount} (reference {p.reference}).{" "}
-        <button type="button" className="font-semibold underline" onClick={() => setEditing(true)}>Correct the reference</button>
-      </div>
+      <Card padding="sm" className="mt-3 border-info-200 bg-info-50/40">
+        <Stepper steps={STEPS} current={3} />
+        <Alert
+          tone="info"
+          className="mt-4"
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
+              Correct the reference
+            </Button>
+          }
+        >
+          Thank you — MedConnect is checking your {METHOD_LABELS[p.method]} payment of {amount} (reference{" "}
+          <span className="break-all font-mono font-semibold">{p.reference}</span>).
+        </Alert>
+      </Card>
     );
   }
 
+  const current = reference.trim().length >= 4 ? 2 : 1;
   return (
-    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
-      <p className="font-semibold text-ink">Pay {amount} for this online consultation</p>
+    <Card padding="sm" className="mt-3 border-warning-200 bg-warning-50/40">
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-card-sm bg-warning-100 text-warning-800" aria-hidden>
+          <CreditCard className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-base font-semibold text-ink">Pay {amount} for this online consultation</p>
+          <p className="text-sm text-slate-600">Send the fee to MedConnect&apos;s account, then paste the transaction reference here.</p>
+        </div>
+      </div>
+      <Stepper steps={STEPS} current={current} className="mt-4" />
       {p.status === "failed" && (
-        <p className="mt-1 text-red-700">We couldn&apos;t find your last payment{p.failure_reason ? `: ${p.failure_reason}` : ""}. Please check and send the reference again.</p>
+        <Alert tone="error" className="mt-4">
+          We couldn&apos;t find your last payment{p.failure_reason ? `: ${p.failure_reason}` : ""}. Please check and send the reference again.
+        </Alert>
       )}
       {accounts.length === 0 ? (
-        <p className="mt-1 text-slate-600">MedConnect will contact you with payment details.</p>
+        <p className="mt-3 text-sm text-slate-600">MedConnect will contact you with payment details.</p>
       ) : (
-        <form onSubmit={submit} className="mt-2 grid gap-3 sm:grid-cols-2">
+        <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Pay with" htmlFor={`pm-${appointment.id}`}>
             <Select id={`pm-${appointment.id}`} value={chosen} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-              {accounts.map((a) => <option key={a.method} value={a.method}>{a.label}</option>)}
+              {accounts.map((a) => (
+                <option key={a.method} value={a.method}>
+                  {a.label}
+                </option>
+              ))}
             </Select>
           </Field>
           {account && (
-            <div className="rounded-md bg-white p-2 text-slate-700">
-              <p className="text-xs text-slate-500">Send to MedConnect&apos;s account</p>
-              <p className="font-semibold text-ink">{account.account_title}</p>
-              <p className="font-mono">{account.account_number}</p>
-              {account.bank_name && <p className="text-xs">{account.bank_name}</p>}
+            <div className="rounded-card-sm border border-line bg-surface p-3 text-sm text-slate-700">
+              <p className="text-xs font-medium text-slate-500">Send to MedConnect&apos;s account</p>
+              <p className="break-words font-semibold text-ink">{account.account_title}</p>
+              <div className="mt-1 flex items-center gap-2">
+                <p className="min-w-0 break-all font-mono text-base text-ink">{account.account_number}</p>
+                <CopyButton value={account.account_number} label="Copy account number" />
+              </div>
+              {account.bank_name && <p className="text-xs text-slate-500">{account.bank_name}</p>}
             </div>
           )}
-          <Field label="Transaction ID / reference" htmlFor={`ref-${appointment.id}`}>
+          <Field label="Transaction ID / reference" htmlFor={`ref-${appointment.id}`} required>
             <Input id={`ref-${appointment.id}`} required minLength={4} maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
-          <Field label="Paid by (name on the account)" htmlFor={`payer-${appointment.id}`} hint="Optional">
+          <Field label="Paid by (name on the account)" htmlFor={`payer-${appointment.id}`} optional>
             <Input id={`payer-${appointment.id}`} maxLength={120} value={payer} onChange={(e) => setPayer(e.target.value)} />
           </Field>
-          {error && <div className="sm:col-span-2"><Alert tone="error">{error}</Alert></div>}
-          <div className="sm:col-span-2 flex gap-2">
-            <Button type="submit" size="sm" disabled={busy}>{busy ? "Sending…" : "I've paid — send the reference"}</Button>
-            {editing && <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>}
+          {error && (
+            <div className="sm:col-span-2">
+              <Alert tone="error">{error}</Alert>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" loading={busy}>
+              {busy ? "Sending…" : "I've paid — send the reference"}
+            </Button>
+            {editing && (
+              <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+            )}
           </div>
         </form>
       )}
-    </div>
+    </Card>
   );
 }

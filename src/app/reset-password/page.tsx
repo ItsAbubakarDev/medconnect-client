@@ -6,7 +6,7 @@ import { Suspense, useState } from "react";
 import type { FormEvent } from "react";
 
 import { AuthCard } from "@/components/auth-card";
-import { Alert, Button, ButtonLink, Field, Input, PageLoading } from "@/components/ui";
+import { Alert, Button, ButtonLink, Field, Illustration, PageLoading, PasswordInput } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { formatCountdown, useRetryCooldown } from "@/lib/use-retry-cooldown";
 
@@ -52,10 +52,15 @@ function ResetForm() {
   if (done) {
     return (
       <AuthCard title="Password updated">
-        <Alert tone="success">Your password has been reset. You can now log in with it.</Alert>
-        <ButtonLink href="/login" className="mt-4 w-full">
-          Log in
-        </ButtonLink>
+        <div className="flex flex-col items-center gap-4 text-center">
+          <Illustration name="success" className="h-32" />
+          <p role="status" className="text-base text-ink">
+            Your password has been reset. You can now log in with it.
+          </p>
+          <ButtonLink href="/login" size="lg" className="w-full">
+            Log in
+          </ButtonLink>
+        </div>
       </AuthCard>
     );
   }
@@ -71,29 +76,13 @@ function ResetForm() {
     >
       <form onSubmit={submit} className="space-y-4">
         <Field label="New password" htmlFor="password" hint="At least 8 characters.">
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <PasswordInput id="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Field label="Confirm new password" htmlFor="confirm">
-          <Input
-            id="confirm"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
+          <PasswordInput id="confirm" autoComplete="new-password" required minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         {error && <Alert tone={cooldown.secondsLeft ? "warning" : "error"}>{error}</Alert>}
-        <Button type="submit" className="w-full" size="lg" disabled={submitting || cooldown.secondsLeft > 0}>
+        <Button type="submit" className="w-full" size="lg" loading={submitting} disabled={cooldown.secondsLeft > 0}>
           {cooldown.secondsLeft ? `Try again in ${formatCountdown(cooldown.secondsLeft)}` : submitting ? "Saving…" : "Reset password"}
         </Button>
       </form>

@@ -1,34 +1,331 @@
 @import "tailwindcss";
 
 /*
- * MedConnect palette — light mode only (deliberately no prefers-color-scheme switch).
- *   brand  (teal)   : identity, links, primary buttons — calm, clinical, trustworthy
- *   accent (orange) : reserved for the booking call-to-action so it stands out everywhere
- *   ink    (navy)   : headings; body text uses Tailwind's slate scale
+ * MedConnect design tokens — the single source of truth for colour, type, spacing,
+ * radius, shadow, motion and stacking. Pages and components use these through
+ * Tailwind utilities (bg-brand-600, rounded-card, shadow-raised, z-(--z-modal) …);
+ * nothing should hard-code a hex value or a magic pixel number.
+ *
+ * Light mode only, on purpose (no prefers-color-scheme switch).
  */
 @theme {
+  /* Brand — calm clinical teal: identity, links, primary actions */
   --color-brand-50: #f0fdfa;
   --color-brand-100: #ccfbf1;
   --color-brand-200: #99f6e4;
+  --color-brand-300: #5eead4;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
   --color-brand-600: #0d9488;
   --color-brand-700: #0f766e;
   --color-brand-800: #115e59;
   --color-brand-900: #134e4a;
+  --color-brand-950: #042f2e;
 
+  /* Accent — warm orange, reserved for the booking call-to-action */
   --color-accent-50: #fff7ed;
+  --color-accent-100: #ffedd5;
+  --color-accent-200: #fed7aa;
+  --color-accent-300: #fdba74;
+  --color-accent-400: #fb923c;
+  --color-accent-500: #f97316;
   --color-accent-600: #ea580c;
   --color-accent-700: #c2410c;
+  --color-accent-800: #9a3412;
+  --color-accent-900: #7c2d12;
 
+  /* Ink — headings and strongest text */
   --color-ink: #0f172a;
+  --color-ink-muted: #334155;
+  --color-ink-soft: #64748b;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Surfaces */
+  --color-surface: #ffffff;
+  --color-surface-tint: #f8fafc;
+  --color-surface-brand: #f0fdfa;
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1;
+
+  /* Semantic — one scale each (50 bg · 200 border · 600 icon · 700/800 text) */
+  --color-success-50: #ecfdf5;
+  --color-success-100: #d1fae5;
+  --color-success-200: #a7f3d0;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+  --color-success-800: #065f46;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-200: #fde68a;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+  --color-warning-700: #b45309;
+  --color-warning-800: #92400e;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-500: #ef4444;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-danger-800: #991b1b;
+
+  --color-info-50: #f0f9ff;
+  --color-info-100: #e0f2fe;
+  --color-info-200: #bae6fd;
+  --color-info-500: #0ea5e9;
+  --color-info-600: #0284c7;
+  --color-info-700: #0369a1;
+  --color-info-800: #075985;
+
+  /* Typography */
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Radius — fields 8px, cards 16px, pills/avatars full */
+  --radius-field: 0.5rem;
+  --radius-card: 1rem;
+  --radius-card-sm: 0.75rem;
+  --radius-pill: 9999px;
+
+  /* Shadows — soft, cool-tinted */
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+  --shadow-raised: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -1px rgb(15 23 42 / 0.04);
+  --shadow-overlay: 0 20px 40px -12px rgb(15 23 42 / 0.25), 0 8px 16px -8px rgb(15 23 42 / 0.1);
+  --shadow-header: 0 1px 0 0 rgb(15 23 42 / 0.06), 0 4px 16px -8px rgb(15 23 42 / 0.12);
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --default-transition-duration: 180ms;
 }
 
 :root {
   color-scheme: light;
+
+  /* Layout constants shared by sticky/fixed layers */
+  --header-h: 4rem;
+  --bottom-nav-h: 3.75rem;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Stacking order — every fixed/absolute layer uses one of these */
+  --z-dropdown: 30;
+  --z-sticky: 40;
+  --z-fixed: 45;
+  --z-overlay: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+
+  /* Offsets for the floating layers (call dock, assistant button, toast) so they
+     never sit on top of each other or on a page's bottom action bar. */
+  --float-bottom: calc(1rem + var(--safe-bottom));
+}
+
+html {
+  scroll-padding-top: calc(var(--header-h) + 1rem);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: #ffffff;
-  color: #334155;
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+h1, h2, h3, h4 {
+  color: var(--color-ink);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+p, li, dd, td, th {
+  overflow-wrap: anywhere;
+}
+
+/* Visible keyboard focus everywhere, without rings on mouse clicks. */
+:focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Form controls pick up the brand colour (checkboxes, radios, range, progress). */
+input[type="checkbox"], input[type="radio"], progress {
+  accent-color: var(--color-brand-600);
+}
+
+/* Respect users who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Type scale (fluid). Use these instead of ad-hoc text-3xl/text-5xl on headings. ---- */
+@utility text-h1 {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+@utility text-h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@utility text-h3 {
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  line-height: 1.3;
+  font-weight: 700;
+}
+@utility text-h4 {
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+@utility text-body-lg {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+@utility text-caption {
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+@utility text-eyebrow {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- Layout helpers ---- */
+/* Section rhythm: 48px on phones, 80–96px on desktop. */
+@utility section-y {
+  padding-block: 3rem;
+  @media (width >= 64rem) {
+    padding-block: 5rem;
+  }
+  @media (width >= 80rem) {
+    padding-block: 6rem;
+  }
+}
+@utility section-y-sm {
+  padding-block: 2rem;
+  @media (width >= 64rem) {
+    padding-block: 3rem;
+  }
+}
+
+/* Horizontal scroller with hidden scrollbar and snap points (chips, day pickers, card rows). */
+@utility scroll-row {
+  position: relative; /* absolutely positioned helpers inside (sr-only text) stay clipped with their row */
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * {
+    scroll-snap-align: start;
+    flex-shrink: 0;
+  }
+}
+
+/* Minimum comfortable tap target on touch devices. */
+@utility tap-target {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+/* Skeleton shimmer */
+@utility skeleton {
+  background: linear-gradient(90deg, #e2e8f0 0%, #f1f5f9 50%, #e2e8f0 100%);
+  background-size: 200% 100%;
+  animation: mc-shimmer 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+@keyframes mc-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Entry animations used by dialogs, drawers and toasts. */
+@keyframes mc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes mc-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes mc-slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes mc-slide-in-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@utility animate-fade-in {
+  animation: mc-fade-in 160ms var(--ease-out-soft) both;
+}
+@utility animate-pop-in {
+  animation: mc-pop-in 200ms var(--ease-out-soft) both;
+}
+@utility animate-slide-in-right {
+  animation: mc-slide-in-right 220ms var(--ease-out-soft) both;
+}
+@utility animate-slide-in-up {
+  animation: mc-slide-in-up 220ms var(--ease-out-soft) both;
+}
+
+/* Leaflet maps: keep tiles below our sticky header and overlays. */
+.leaflet-container {
+  z-index: 0;
+  font-family: inherit;
+}
+.leaflet-bar a {
+  width: 2.25rem;
+  height: 2.25rem;
+  line-height: 2.25rem;
+  color: var(--color-ink);
+}
+
+/* While the dashboard's bottom tab bar is shown (phones/tablets), floating layers sit above it. */
+@media (width < 64rem) {
+  :root.has-bottom-nav {
+    --float-bottom: calc(var(--bottom-nav-h) + 0.75rem + var(--safe-bottom));
+  }
 }

@@ -1,11 +1,12 @@
 "use client";
 
+import { AlertTriangle, CheckCircle2, ClipboardCopy, Flag, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
 import type { ScribeField, ScribeFlag, ScribeItem, ScribeNotes, ScribeSegment } from "@/lib/types";
 
-import { Alert, Button, Card, Textarea } from "./ui";
+import { Alert, Badge, Button, Card, Field, Input, Textarea } from "./ui";
 
 const FIELD_LABELS: Record<ScribeField, string> = {
   summary: "Summary",
@@ -44,14 +45,14 @@ function Evidence({ ids, segments }: { ids: string[]; segments: ScribeSegment[] 
   const cited = ids.map((id) => segments.find((s) => s.seg_id === id)).filter((s): s is ScribeSegment => Boolean(s));
   if (!cited.length) return <p className="text-xs text-slate-500">The transcript has been deleted.</p>;
   return (
-    <ul className="mt-1 space-y-1 border-l-2 border-slate-200 pl-3 text-xs text-slate-700">
+    <ul className="mt-1 space-y-1 border-l-2 border-line ps-3 text-xs text-slate-700">
       {cited.map((s) => (
         <li key={s.seg_id}>
           <span className="font-semibold">
             {SPEAKER[s.speaker] ?? s.speaker} · {at(s.start_ms)}
           </span>{" "}
           <span dir="auto">{s.text}</span>
-          {s.low_confidence && <span className="ml-1 text-amber-700">(unclear audio)</span>}
+          {s.low_confidence && <span className="ms-1 text-warning-700">(unclear audio)</span>}
         </li>
       ))}
     </ul>
@@ -70,10 +71,13 @@ function FlagRow({
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
   return (
-    <li className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+    <li className="rounded-card-sm border border-warning-200 bg-warning-50 px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-semibold text-amber-900">{flag.category}</p>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 font-semibold text-warning-800">
+            <Flag className="size-4 shrink-0" aria-hidden />
+            {flag.category}
+          </p>
           <p className="mt-1 text-sm text-ink" dir="auto">
             &ldquo;{flag.quote}&rdquo;
           </p>
@@ -83,13 +87,13 @@ function FlagRow({
             {flag.low_confidence && " · unclear audio: check with the patient"}
           </p>
           {flag.status !== "candidate" && (
-            <p className="mt-1 text-xs font-semibold text-slate-700">
+            <p className="mt-1 break-words text-xs font-semibold text-slate-700">
               {flag.status === "acknowledged" ? "Acknowledged" : `Dismissed: ${flag.note}`}
             </p>
           )}
         </div>
         {!locked && flag.status === "candidate" && !dismissing && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => void onDecide("acknowledged")}>
               Acknowledge
             </Button>
@@ -105,25 +109,30 @@ function FlagRow({
         )}
       </div>
       {dismissing && (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input
-            className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm"
-            placeholder="Why doesn't it apply?"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            maxLength={500}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={reason.trim().length < 3}
-            onClick={() => void onDecide("dismissed", reason.trim()).then(() => setDismissing(false))}
-          >
-            Dismiss
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setDismissing(false)}>
-            Cancel
-          </Button>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+          <Field label="Why doesn't it apply?" htmlFor={`dismiss-${flag.id}`} hint="At least 3 characters" className="min-w-0 flex-1">
+            <Input
+              id={`dismiss-${flag.id}`}
+              placeholder="e.g. already known and treated"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+              autoFocus
+            />
+          </Field>
+          <div className="flex shrink-0 gap-2 sm:pb-5">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={reason.trim().length < 3}
+              onClick={() => void onDecide("dismissed", reason.trim()).then(() => setDismissing(false))}
+            >
+              Dismiss
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDismissing(false)}>
+              Cancel
+            </Button>
+          </div>
         </div>
       )}
     </li>
@@ -145,14 +154,10 @@ function ItemRow({
   const [draft, setDraft] = useState(finalText(item));
   const [showSource, setShowSource] = useState(false);
   const rejected = item.decision === "rejected";
-  const tone =
-    item.decision === "accepted" || item.decision === "edited"
-      ? "border-emerald-200 bg-emerald-50"
-      : rejected
-        ? "border-slate-200 bg-slate-50 opacity-60"
-        : "border-slate-200 bg-white";
+  const accepted = item.decision === "accepted" || item.decision === "edited";
+  const tone = accepted ? "border-success-200 bg-success-50" : rejected ? "border-line bg-surface-tint opacity-60" : "border-line bg-surface";
   return (
-    <li className={`rounded-lg border px-3 py-2 ${tone}`}>
+    <li className={`rounded-card-sm border px-3 py-2 ${tone}`}>
       {editing ? (
         <div className="space-y-2">
           <Textarea rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} />
@@ -167,17 +172,24 @@ function ItemRow({
         </div>
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <p className={`min-w-0 flex-1 text-sm text-ink ${rejected ? "line-through" : ""}`}>
+          <p className={`min-w-0 flex-1 break-words text-sm text-ink ${rejected ? "line-through" : ""}`}>
+            {accepted && (
+              <>
+                <CheckCircle2 className="me-1.5 inline size-4 align-text-bottom text-success-600" aria-hidden />
+                <span className="sr-only">Accepted: </span>
+              </>
+            )}
+            {rejected && <span className="sr-only">Rejected: </span>}
             {finalText(item)}
             {!item.supported && (
-              <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800" title="Not backed by what was said (or, for assessment and plan, not by your words)">
+              <Badge tone="warning" icon={<AlertTriangle aria-hidden />} className="ms-2 align-middle" title="Not backed by what was said (or, for assessment and plan, not by your words)">
                 unsupported
-              </span>
+              </Badge>
             )}
-            {item.decision === "edited" && <span className="ml-2 text-xs text-slate-500">(edited)</span>}
+            {item.decision === "edited" && <span className="ms-2 text-xs text-slate-500">(edited)</span>}
           </p>
           {!locked && (
-            <div className="flex shrink-0 gap-1">
+            <div className="flex shrink-0 flex-wrap gap-1">
               {item.decision === "pending" ? (
                 <>
                   <Button size="sm" variant="secondary" onClick={() => void onDecide("accepted")}>
@@ -200,9 +212,9 @@ function ItemRow({
         </div>
       )}
       {item.seg_ids.length > 0 && segments.length > 0 && (
-        <button type="button" className="mt-1 text-xs font-semibold text-brand-700 hover:underline" onClick={() => setShowSource((v) => !v)}>
+        <Button variant="ghost" size="sm" className="mt-1 -ms-3 text-xs" aria-expanded={showSource} onClick={() => setShowSource((v) => !v)}>
           {showSource ? "Hide what was said" : "Show what was said"}
-        </button>
+        </Button>
       )}
       {showSource && <Evidence ids={item.seg_ids} segments={segments} />}
     </li>
@@ -261,12 +273,31 @@ export function ScribeNotesPanel({ appointmentId }: { appointmentId: number }) {
     }
   }
 
-  if (!notes || notes.status === null || notes.status === "consented") return null;
+  // Nothing is shown while the notes load, or when the visit wasn't recorded — but a failed load is.
+  if (!notes) {
+    return error ? (
+      <Alert
+        tone="error"
+        title="AI notes couldn't be loaded."
+        action={
+          <Button variant="secondary" size="sm" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      >
+        {error}
+      </Alert>
+    ) : null;
+  }
+  if (notes.status === null || notes.status === "consented") return null;
 
   if (notes.status !== "ready") {
     return (
-      <Card className="mb-4">
-        <p className="font-semibold text-ink">AI notes</p>
+      <Card>
+        <p className="flex items-center gap-2 font-semibold text-ink">
+          <Sparkles className="size-5 text-brand-700" aria-hidden />
+          AI notes
+        </p>
         <p className="mt-1 text-sm text-slate-600">
           {notes.status === "failed"
             ? `The notes couldn't be made from this recording${notes.error ? `: ${notes.error}` : "."}`
@@ -292,17 +323,20 @@ export function ScribeNotesPanel({ appointmentId }: { appointmentId: number }) {
   }
 
   return (
-    <Card className="mb-4 space-y-4">
+    <Card className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="font-semibold text-ink">AI notes from the call</p>
-          <p className="text-sm text-slate-600">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-h4 text-ink">
+            <Sparkles className="size-5 text-brand-700" aria-hidden />
+            AI notes from the call
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
             {notes.review_status === "reviewed"
               ? "Reviewed. The transcript has been deleted; these notes and flags are kept."
               : "A draft, pending your review. Check each line against what was said; nothing is added to the patient's record until you save the consultation record yourself."}
           </p>
         </div>
-        <p className="text-xs text-slate-500">
+        <p className="max-w-full break-all text-xs text-slate-500">
           {notes.asr_model} · {notes.note_model} · rules {notes.rules_version}
         </p>
       </div>
@@ -351,13 +385,13 @@ export function ScribeNotesPanel({ appointmentId }: { appointmentId: number }) {
       })}
       {!notes.items.length && <p className="text-sm text-slate-600">The model found nothing to note.</p>}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-        <Button size="sm" variant="secondary" disabled={!accepted} onClick={() => void copy()}>
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        <Button size="sm" variant="secondary" icon={<ClipboardCopy aria-hidden />} disabled={!accepted} onClick={() => void copy()}>
           Copy accepted lines ({accepted})
         </Button>
         {notes.review_status !== "reviewed" && (
           <>
-            <Button size="sm" disabled={busy || openFlags > 0} onClick={() => void send(`${base}/complete`, undefined, "POST")}>
+            <Button size="sm" loading={busy} disabled={openFlags > 0} onClick={() => void send(`${base}/complete`, undefined, "POST")}>
               Complete review
             </Button>
             <p className="text-xs text-slate-600">

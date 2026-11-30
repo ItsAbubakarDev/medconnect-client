@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { Footer } from "@/components/footer";
@@ -12,7 +12,7 @@ import { NotificationsProvider } from "@/lib/notifications";
 
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "MedConnect — Book doctors and consult online", template: "%s · MedConnect" },
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
       {/* Browser extensions add attributes to <body> before React loads; only those mismatches are ignored. */}
       <body className="flex min-h-full flex-col font-sans" suppressHydrationWarning>
         <AuthProvider>

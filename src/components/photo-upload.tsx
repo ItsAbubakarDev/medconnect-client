@@ -1,5 +1,6 @@
 "use client";
 
+import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { api, API_URL, messageOf } from "@/lib/api";
@@ -31,6 +32,8 @@ export function PhotoUpload({
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The private photo couldn't be fetched: said so, rather than silently showing initials.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
@@ -42,8 +45,9 @@ export function PhotoUpload({
         if (cancelled) return;
         url = URL.createObjectURL(blob);
         setBlobUrl(url);
+        setLoadError(null);
       })
-      .catch(() => {});
+      .catch((e) => !cancelled && setLoadError(messageOf(e)));
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
@@ -77,20 +81,15 @@ export function PhotoUpload({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-4">
-      {shown ? (
-        // eslint-disable-next-line @next/next/no-img-element -- an API image (public, or a private blob URL)
-        <img src={shown} alt={`Photo of ${name}`} className="h-20 w-20 rounded-full object-cover ring-1 ring-slate-200" />
-      ) : (
-        <Avatar text={name || "?"} size="lg" />
-      )}
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+    <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:text-left">
+      <Avatar text={name || "?"} src={shown} alt={shown ? `Photo of ${name}` : ""} size="xl" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+          <Button type="button" variant="secondary" loading={busy} icon={<Camera aria-hidden />} onClick={() => input.current?.click()}>
             {busy ? "Uploading…" : hasPhoto ? "Change photo" : "Add a photo"}
           </Button>
           {hasPhoto && (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmRemove(true)}>
+            <Button type="button" variant="ghost" icon={<Trash2 aria-hidden />} onClick={() => setConfirmRemove(true)}>
               Remove
             </Button>
           )}
@@ -105,6 +104,25 @@ export function PhotoUpload({
           onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
         />
         {error && <Alert tone="error">{error}</Alert>}
+        {loadError && !error && (
+          <Alert
+            tone="warning"
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setLoadError(null);
+                  setVersion((v) => v + 1);
+                }}
+              >
+                Try again
+              </Button>
+            }
+          >
+            Your photo couldn&apos;t be loaded: {loadError}
+          </Alert>
+        )}
       </div>
       {confirmRemove && (
         <ConfirmDialog title="Remove the photo?" confirmLabel="Remove" busyLabel="Removing…" tone="danger" onConfirm={remove} onClose={() => setConfirmRemove(false)}>

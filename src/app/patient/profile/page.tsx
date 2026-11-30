@@ -1,12 +1,13 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { Search } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { RequireRole } from "@/components/require-role";
 import { SignOutEverywhere } from "@/components/sign-out-everywhere";
-import { Alert, Button, ButtonLink, Card, Container, Field, Input, PageHeader, PageLoading, Select } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Container, ErrorState, Field, Input, PageHeader, PageLoading, Select, Skeleton, SkeletonText } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -70,22 +71,25 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
   return (
     <div className="space-y-6">
       {welcome && !hasName && <Alert tone="info">Welcome to MedConnect! Add your name to start booking appointments.</Alert>}
-      <Card>
-        <h2 className="mb-3 font-semibold text-ink">Photo</h2>
-        <PhotoUpload
-          name={form.full_name}
-          uploadPath="/patients/me/photo"
-          privatePath="/patients/me/photo"
-          hasPhoto={hasPhoto}
-          onChanged={async () => setHasPhoto(Boolean((await api<PatientProfile>("/patients/me")).has_photo))}
-        />
-        <p className="mt-2 text-xs text-slate-500">Seen only by you and your doctors.</p>
+      <Card as="section">
+        <h2 className="text-h4 text-ink">Photo</h2>
+        <p className="mt-1 text-sm text-slate-600">Seen only by you and your doctors.</p>
+        <div className="mt-4">
+          <PhotoUpload
+            name={form.full_name}
+            uploadPath="/patients/me/photo"
+            privatePath="/patients/me/photo"
+            hasPhoto={hasPhoto}
+            onChanged={async () => setHasPhoto(Boolean((await api<PatientProfile>("/patients/me")).has_photo))}
+          />
+        </div>
       </Card>
-      <Card>
-        <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+      <Card as="section">
+        <h2 className="text-h4 text-ink">Your details</h2>
+        <form onSubmit={submit} className="mt-4 grid gap-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Full name" htmlFor="full_name" required hint="Shown to your doctor. Required to book.">
-              <Input id="full_name" required maxLength={255} value={form.full_name} onChange={set("full_name")} />
+              <Input id="full_name" required maxLength={255} autoComplete="name" value={form.full_name} onChange={set("full_name")} />
             </Field>
           </div>
           <Field label="Gender" htmlFor="gender">
@@ -99,13 +103,14 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
             </Select>
           </Field>
           <Field label="Date of birth" htmlFor="date_of_birth">
-            <Input id="date_of_birth" type="date" value={form.date_of_birth} onChange={set("date_of_birth")} />
+            <Input id="date_of_birth" type="date" autoComplete="bday" value={form.date_of_birth} onChange={set("date_of_birth")} />
           </Field>
           <Field label="Contact phone" htmlFor="phone" hint="For your doctor. Your sign-in number is on your account page.">
             <Input
               id="phone"
               type="tel"
               maxLength={50}
+              autoComplete="tel"
               placeholder="+92 300 1234567"
               value={form.phone}
               onChange={set("phone")}
@@ -120,7 +125,7 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
               onChange={set("emergency_contact")}
             />
           </Field>
-          <Field label="City" htmlFor="city" hint="Optional — helps find doctors near you.">
+          <Field label="City" htmlFor="city" optional hint="Helps find doctors near you.">
             <Select id="city" value={form.city} onChange={set("city")}>
               <option value="">Select…</option>
               {CITIES.map((c) => (
@@ -130,17 +135,17 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
               ))}
             </Select>
           </Field>
-          <Field label="Address" htmlFor="address" hint="Optional.">
-            <Input id="address" maxLength={500} value={form.address} onChange={set("address")} />
+          <Field label="Address" htmlFor="address" optional>
+            <Input id="address" maxLength={500} autoComplete="street-address" value={form.address} onChange={set("address")} />
           </Field>
           <div className="space-y-4 sm:col-span-2">
             {message && <Alert tone={message.tone}>{message.text}</Alert>}
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" loading={saving}>
                 {saving ? "Saving…" : "Save profile"}
               </Button>
               {hasName && (
-                <ButtonLink href="/doctors" variant="accent">
+                <ButtonLink href="/doctors" variant="accent" icon={<Search aria-hidden />}>
                   Find a doctor
                 </ButtonLink>
               )}
@@ -152,9 +157,38 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
   );
 }
 
+/** Placeholder shaped like the two cards while the profile loads. */
+function ProfileSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-6">
+      <span className="sr-only">Loading profile…</span>
+      <div className="rounded-card border border-line bg-surface p-5 sm:p-6" aria-hidden>
+        <Skeleton className="h-5 w-16" />
+        <div className="mt-4 flex items-center gap-4">
+          <Skeleton className="size-28 rounded-full" />
+          <Skeleton className="h-11 w-36" />
+        </div>
+      </div>
+      <div className="rounded-card border border-line bg-surface p-5 sm:p-6" aria-hidden>
+        <Skeleton className="h-5 w-24" />
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className={i === 0 ? "sm:col-span-2" : ""}>
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="mt-2 h-11" />
+            </div>
+          ))}
+        </div>
+        <SkeletonText lines={1} className="mt-5 w-32" />
+      </div>
+    </div>
+  );
+}
+
 function PatientProfilePage() {
   const welcome = useSearchParams().get("welcome") === "1";
   const [state, setState] = useState<{ profile?: PatientProfile; error?: string } | null>(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,14 +198,23 @@ function PatientProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
 
   return (
-    <Container className="max-w-3xl py-10">
+    <Container size="narrow" className="py-8 lg:py-10">
       <PageHeader title="My profile" subtitle="Keep your details up to date for your doctors." />
       <div className="mt-6">
-        {!state && <p className="text-slate-500">Loading profile…</p>}
-        {state?.error && <Alert tone="error">{state.error}</Alert>}
+        {!state && <ProfileSkeleton />}
+        {state?.error && (
+          <ErrorState
+            title="Your profile couldn't be loaded"
+            message={state.error}
+            onRetry={() => {
+              setState(null);
+              setVersion((v) => v + 1);
+            }}
+          />
+        )}
         {state?.profile && <ProfileForm profile={state.profile} welcome={welcome} />}
       </div>
       {state?.profile && (

@@ -1,11 +1,48 @@
 "use client";
 
 import Link from "next/link";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CloudOff,
+  Eye,
+  FileText,
+  LayoutTemplate,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Alert, Button, Card } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  BlockLoading,
+  Button,
+  Card,
+  Drawer,
+  EmptyState,
+  ErrorState,
+  Field,
+  IconButton,
+  Illustration,
+  Input,
+  Skeleton,
+  SkeletonText,
+  Spinner,
+  Textarea,
+  cx,
+  fieldBase,
+  focusRing,
+} from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { addDays, clinicToday, formatDate, formatTime } from "@/lib/format";
@@ -70,8 +107,8 @@ function cleanContent(c: RxContent): RxContent {
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <section className="border-t border-slate-200 pt-5">
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
+    <section className="border-t border-line pt-5">
+      <h3 className="text-h4 text-ink">{title}</h3>
       {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
       <div className="mt-3 space-y-3">{children}</div>
     </section>
@@ -84,9 +121,13 @@ function QuickChip({ on, onClick, children }: { on: boolean; onClick: () => void
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`rounded-full border px-3 py-1 text-sm ${on ? "border-brand-700 bg-brand-700 font-semibold text-white" : "border-slate-300 bg-white text-ink hover:border-brand-700 hover:bg-brand-50"}`}
+      className={cx(
+        "inline-flex min-h-9 items-center gap-1 rounded-pill border px-3 text-sm transition-colors duration-150 [&_svg]:size-3.5",
+        on ? "border-brand-700 bg-brand-700 font-semibold text-white" : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
+        focusRing,
+      )}
     >
-      {on ? "✓ " : "+ "}
+      {on ? <Check aria-hidden strokeWidth={3} /> : <Plus aria-hidden />}
       {children}
     </button>
   );
@@ -94,47 +135,49 @@ function QuickChip({ on, onClick, children }: { on: boolean; onClick: () => void
 
 function Pill({ children, onRemove, label }: { children: ReactNode; onRemove: () => void; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 py-1 pl-3 pr-1 text-sm text-ink">
-      {children}
+    <span className="inline-flex min-h-9 max-w-full items-center gap-1 rounded-pill border border-brand-200 bg-brand-50 py-0.5 pe-1 ps-3 text-sm text-ink">
+      <span className="min-w-0 truncate">{children}</span>
       <button
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${label}`}
-        className="rounded-full px-1.5 text-slate-500 hover:bg-red-100 hover:text-red-700"
+        className={cx("flex size-7 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-danger-100 hover:text-danger-700", focusRing)}
       >
-        ✕
+        <X className="size-3.5" aria-hidden />
       </button>
     </span>
   );
 }
 
-const fieldClass =
-  "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-ink placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
+const fieldClass = fieldBase;
 
 function SaveState({ state, onReload, onRetry }: { state: string; onReload: () => void; onRetry: () => void }) {
   if (state === "conflict") {
     return (
-      <span className="text-xs font-semibold text-amber-800">
-        Changed in another window.{" "}
-        <button type="button" onClick={onReload} className="underline">
+      <span className="inline-flex flex-wrap items-center gap-x-2 text-xs font-semibold text-warning-800">
+        <AlertTriangle className="size-3.5" aria-hidden />
+        Changed in another window.
+        <Button type="button" variant="ghost" size="sm" className="-my-2 min-h-8 px-2 text-xs" icon={<RefreshCw aria-hidden />} onClick={onReload}>
           Reload
-        </button>
+        </Button>
       </span>
     );
   }
   if (state === "error" || state === "invalid") {
     return (
-      <span role="status" className="text-xs font-semibold text-red-700">
-        {state === "error" ? "Not saved — trying again shortly. " : "Not saved — fix the problem above. "}
-        <button type="button" onClick={onRetry} className="underline">
+      <span role="status" className="inline-flex flex-wrap items-center gap-x-2 text-xs font-semibold text-danger-700">
+        <CloudOff className="size-3.5" aria-hidden />
+        {state === "error" ? "Not saved — trying again shortly." : "Not saved — fix the problem above."}
+        <Button type="button" variant="ghost" size="sm" className="-my-2 min-h-8 px-2 text-xs" onClick={onRetry}>
           Retry now
-        </button>
+        </Button>
       </span>
     );
   }
   const text: Record<string, string> = { saving: "Saving…", saved: "All changes saved", unsaved: "Saving soon…" };
   return (
-    <span role="status" className="text-xs text-slate-500">
+    <span role="status" className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+      {state === "saving" ? <Spinner className="size-3.5" /> : state === "saved" ? <Check className="size-3.5 text-success-600" aria-hidden /> : null}
       {text[state] ?? ""}
     </span>
   );
@@ -170,6 +213,8 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
   const [templates, setTemplates] = useState<RxTemplate[] | null>(null);
   const [testCategory, setTestCategory] = useState<TestCategory>("pathology");
   const [showVitals, setShowVitals] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templatesError, setTemplatesError] = useState<string | null>(null);
 
   const draft = ws?.draft ?? null;
   const versionRef = useRef(0);
@@ -406,16 +451,30 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
   // ---- rendering
 
   if (loadError) {
+    return <ErrorState title="The prescription couldn't be loaded" message={loadError} onRetry={() => void load()} />;
+  }
+  if (!ws || !presets) {
     return (
-      <Alert tone="error">
-        {loadError}{" "}
-        <button type="button" onClick={() => void load()} className="font-semibold underline">
-          Try again
-        </button>
-      </Alert>
+      <div className="space-y-4" role="status" aria-label="Loading the prescription">
+        <div className="rounded-card border border-brand-200 bg-brand-50 p-4">
+          <div className="flex justify-between gap-4">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+          <Skeleton className="mt-2 h-4 w-56" />
+        </div>
+        <Card>
+          <Skeleton className="h-5 w-48" />
+          <SkeletonText lines={3} className="mt-4" />
+          <div className="mt-4 flex gap-2">
+            <Skeleton className="h-9 w-24 rounded-pill" />
+            <Skeleton className="h-9 w-28 rounded-pill" />
+            <Skeleton className="h-9 w-20 rounded-pill" />
+          </div>
+        </Card>
+      </div>
     );
   }
-  if (!ws || !presets) return <p className="text-sm text-slate-500">Loading the prescription…</p>;
   if (ws.legacy_consultation && legacyFallback) return <>{legacyFallback}</>;
 
   const p = ws.patient;
@@ -425,9 +484,9 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
     .join(" · ");
 
   const header = (
-    <div className="rounded-xl border border-brand-200 bg-brand-50 p-4">
+    <div className="rounded-card border border-brand-200 bg-brand-50 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-lg font-semibold text-ink">{p.name ?? "Patient"}</p>
+        <p className="min-w-0 break-words text-lg font-semibold text-ink">{p.name ?? "Patient"}</p>
         <p className="text-sm text-slate-600">
           Visit {formatDate(ws.appointment.date)} at {formatTime(ws.appointment.start_time)}
         </p>
@@ -441,11 +500,12 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
       )}
       {!p.history_shared && <p className="mt-1 text-xs text-slate-500">Age, weight and allergies show here while the patient shares their history with this visit.</p>}
       {allergies.length > 0 && (
-        <p className="mt-2 rounded-lg bg-red-50 px-3 py-1.5 text-sm font-semibold text-red-800">
-          Allergies: {p.allergies.map((a) => a.name + (a.reaction ? ` (${a.reaction})` : "")).join(", ")}
+        <p className="mt-2 flex items-start gap-2 rounded-card-sm bg-danger-50 px-3 py-2 text-sm font-semibold text-danger-800 ring-1 ring-inset ring-danger-200">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">Allergies: {p.allergies.map((a) => a.name + (a.reaction ? ` (${a.reaction})` : "")).join(", ")}</span>
         </p>
       )}
-      {ws.appointment.reason_for_visit && <p className="mt-1 text-sm text-slate-600">Reason for visit: {ws.appointment.reason_for_visit}</p>}
+      {ws.appointment.reason_for_visit && <p className="mt-1 break-words text-sm text-slate-600">Reason for visit: {ws.appointment.reason_for_visit}</p>}
     </div>
   );
 
@@ -456,13 +516,13 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
         {ws.history.map((h) => (
           <li key={h.id} className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-ink">{h.number}</span>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${h.status === "cancelled" ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-700"}`}>
+            <Badge tone={h.status === "cancelled" ? "danger" : "neutral"} icon={h.status === "cancelled" ? <X aria-hidden /> : <RotateCcw aria-hidden />}>
               {h.status === "cancelled" ? "Cancelled" : "Replaced"}
-            </span>
-            {h.cancel_reason && <span className="text-slate-500">“{h.cancel_reason}”</span>}
-            <button type="button" onClick={() => setViewing({ id: h.id, number: h.number, title: `${h.number} (${h.status})` })} className="font-semibold text-brand-700 hover:underline">
+            </Badge>
+            {h.cancel_reason && <span className="min-w-0 break-words text-slate-500">“{h.cancel_reason}”</span>}
+            <Button variant="ghost" size="sm" icon={<FileText aria-hidden />} onClick={() => setViewing({ id: h.id, number: h.number, title: `${h.number} (${h.status})` })}>
               View PDF
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -522,10 +582,9 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
           onClose={() => setDialog(null)}
         >
           <p>It&apos;s removed from the patient&apos;s history and they&apos;re told it&apos;s no longer valid. To fix a mistake instead, use Correct.</p>
-          <label htmlFor="rx-cancel-reason" className="mt-3 block text-sm font-medium text-ink">
-            Reason (the patient sees it)
-          </label>
-          <textarea id="rx-cancel-reason" rows={2} maxLength={500} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} className={`${fieldClass} mt-1`} />
+          <Field label="Reason (the patient sees it)" htmlFor="rx-cancel-reason" required className="mt-3">
+            <Textarea id="rx-cancel-reason" rows={2} maxLength={500} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+          </Field>
         </ConfirmDialog>
       )}
       {dialog === "template" && (
@@ -540,10 +599,9 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
           onClose={() => setDialog(null)}
         >
           <p className="text-sm text-slate-600">Diagnoses, medicines, tests and advice are saved (not the patient&apos;s vitals). Saving under an existing name replaces it.</p>
-          <label htmlFor="rx-template-name" className="mt-3 block text-sm font-medium text-ink">
-            Template name
-          </label>
-          <input id="rx-template-name" maxLength={80} value={templateName} placeholder="e.g. Viral URTI – adult" onChange={(e) => setTemplateName(e.target.value)} className={`${fieldClass} mt-1`} />
+          <Field label="Template name" htmlFor="rx-template-name" required className="mt-3">
+            <Input id="rx-template-name" maxLength={80} value={templateName} placeholder="e.g. Viral URTI – adult" onChange={(e) => setTemplateName(e.target.value)} />
+          </Field>
         </ConfirmDialog>
       )}
     </>
@@ -574,10 +632,12 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
         {ws.issued ? (
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-lg font-semibold text-ink">
-                  Prescription {ws.issued.number}{" "}
-                  <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 align-middle text-xs font-semibold text-emerald-800">Issued</span>
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-ink">
+                  Prescription {ws.issued.number}
+                  <Badge tone="success" icon={<CheckCircle2 aria-hidden />}>
+                    Issued
+                  </Badge>
                 </p>
                 <p className="text-sm text-slate-600">
                   {ws.issued.issued_at && `Issued ${new Date(ws.issued.issued_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`}
@@ -585,10 +645,12 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => setViewing({ id: ws.issued!.id, number: ws.issued!.number, title: `Prescription ${ws.issued!.number}` })}>View / download PDF</Button>
+                <Button icon={<FileText aria-hidden />} onClick={() => setViewing({ id: ws.issued!.id, number: ws.issued!.number, title: `Prescription ${ws.issued!.number}` })}>
+                  View / download PDF
+                </Button>
                 {!ws.write_blocked && (
                   <>
-                    <Button variant="secondary" disabled={busy} onClick={() => run(async () => adopt(await api<PrescriptionWorkspace>(`/prescriptions/${ws.issued!.id}/revise`, { method: "POST" })))}>
+                    <Button variant="secondary" icon={<PencilLine aria-hidden />} loading={busy} onClick={() => run(async () => adopt(await api<PrescriptionWorkspace>(`/prescriptions/${ws.issued!.id}/revise`, { method: "POST" })))}>
                       Correct
                     </Button>
                     <Button variant="danger" onClick={() => setDialog("cancel")}>
@@ -606,11 +668,12 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
         ) : (
           !ws.write_blocked && (
             <Card className="text-center">
-              <p className="text-lg font-semibold text-ink">Write the prescription</p>
+              <Illustration name="prescription" className="mx-auto h-32" />
+              <p className="mt-4 text-h4 text-ink">Write the prescription</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
                 Quick options for {presets.profile_label.toLowerCase()} are ready. It saves as you go; the patient sees it only once you issue it.
               </p>
-              <Button size="lg" className="mt-4" disabled={busy} onClick={start}>
+              <Button size="lg" className="mt-5" loading={busy} icon={<PencilLine aria-hidden />} onClick={start}>
                 {busy ? "Starting…" : "Start prescription"}
               </Button>
               {history}
@@ -639,6 +702,19 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
     change((c) => ({ ...c, medicines: [...c.medicines, m] }));
   }
 
+  function openTemplates() {
+    setTemplatesOpen(true);
+    setTemplatesError(null);
+    if (templates === null) {
+      void api<RxTemplate[]>("/prescriptions/templates")
+        .then(setTemplates)
+        .catch((e) => {
+          setTemplates([]);
+          setTemplatesError(messageOf(e));
+        });
+    }
+  }
+
   return (
     <div className="space-y-4">
       {header}
@@ -652,65 +728,99 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
 
       <Card className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-lg font-semibold text-ink">
-              Prescription {draft.number}{" "}
-              <span className="ml-1 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-xs font-semibold text-amber-800">Draft</span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-lg font-semibold text-ink">
+              Prescription {draft.number}
+              <Badge tone="warning" icon={<PencilLine aria-hidden />}>
+                Draft
+              </Badge>
             </p>
             <SaveState state={saveState} onReload={() => void load()} onRetry={() => void flush()} />
           </div>
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
-              <details className="relative" onToggle={(e) => (e.target as HTMLDetailsElement).open && templates === null && void api<RxTemplate[]>("/prescriptions/templates").then(setTemplates).catch(() => setTemplates([]))}>
-                <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink hover:bg-slate-50">
-                  Templates ▾
-                </summary>
-                <div className="absolute right-0 z-30 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-                  {templates === null ? (
-                    <p className="px-2 py-1 text-sm text-slate-500">Loading…</p>
-                  ) : templates.length === 0 ? (
-                    <p className="px-2 py-1 text-sm text-slate-500">No templates yet. Write a prescription, then “Save as template”.</p>
-                  ) : (
-                    <ul>
-                      {templates.map((t) => (
-                        <li key={t.id} className="flex items-center gap-1">
-                          <button type="button" onClick={() => void applyTemplate(t)} className="min-w-0 flex-1 truncate rounded px-2 py-1.5 text-left text-sm hover:bg-brand-50">
-                            {t.name}
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Delete template ${t.name}`}
-                            onClick={() =>
-                              void api(`/prescriptions/templates/${t.id}`, { method: "DELETE" }).then(() => setTemplates((list) => list?.filter((x) => x.id !== t.id) ?? null))
-                            }
-                            className="rounded px-1.5 text-xs text-slate-400 hover:bg-red-50 hover:text-red-700"
-                          >
-                            ✕
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <button type="button" onClick={() => setDialog("template")} className="mt-1 w-full rounded border-t border-slate-100 px-2 py-1.5 text-left text-sm font-semibold text-brand-700 hover:bg-brand-50">
-                    + Save this prescription as a template
-                  </button>
-                </div>
-              </details>
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void repeatLast()}>
+              <Button variant="secondary" size="sm" icon={<LayoutTemplate aria-hidden />} trailingIcon={<ChevronDown aria-hidden />} aria-haspopup="dialog" aria-expanded={templatesOpen} onClick={openTemplates}>
+                Templates
+              </Button>
+              <Button variant="secondary" size="sm" icon={<RotateCcw aria-hidden />} disabled={busy} onClick={() => void repeatLast()}>
                 Repeat last
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => void preview()}>
+              <Button variant="secondary" size="sm" icon={<Eye aria-hidden />} onClick={() => void preview()}>
                 Preview PDF
               </Button>
             </div>
           )}
         </div>
 
+        {templatesOpen && (
+          <Drawer
+            title="Templates"
+            side="bottom"
+            onClose={() => setTemplatesOpen(false)}
+            footer={
+              <Button
+                variant="secondary"
+                className="w-full"
+                icon={<Plus aria-hidden />}
+                onClick={() => {
+                  setTemplatesOpen(false);
+                  setDialog("template");
+                }}
+              >
+                Save this prescription as a template
+              </Button>
+            }
+          >
+            {templatesError && (
+              <Alert tone="error" className="mb-3">
+                {templatesError}
+              </Alert>
+            )}
+            {templates === null ? (
+              <BlockLoading label="Loading templates…" />
+            ) : templates.length === 0 ? (
+              <EmptyState compact illustration="prescription" title="No templates yet">
+                Write a prescription, then “Save as template”.
+              </EmptyState>
+            ) : (
+              <ul className="divide-y divide-line" aria-label="Your templates">
+                {templates.map((t) => (
+                  <li key={t.id} className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTemplatesOpen(false);
+                        void applyTemplate(t);
+                      }}
+                      className={cx("flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-field px-2 text-left text-sm font-medium text-ink hover:bg-brand-50", focusRing)}
+                    >
+                      <LayoutTemplate className="size-4 shrink-0 text-brand-700" aria-hidden />
+                      <span className="truncate">{t.name}</span>
+                    </button>
+                    <IconButton
+                      label={`Delete template ${t.name}`}
+                      size="sm"
+                      className="text-slate-500 hover:bg-danger-50 hover:text-danger-700"
+                      onClick={() =>
+                        void api(`/prescriptions/templates/${t.id}`, { method: "DELETE" })
+                          .then(() => setTemplates((list) => list?.filter((x) => x.id !== t.id) ?? null))
+                          .catch((e) => setTemplatesError(messageOf(e)))
+                      }
+                    >
+                      <Trash2 aria-hidden />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Drawer>
+        )}
+
         <fieldset disabled={readOnly} className="space-y-5">
           {/* 1. Complaint & diagnosis */}
           <Section title="1. Complaint & diagnosis" hint={`Quick options for ${presets.profile_label}; your most used come first.`}>
             <div>
-              <p className="mb-1.5 text-sm font-medium text-ink">Chief complaint</p>
+              <p className="mb-1.5 text-sm font-semibold text-ink">Chief complaint</p>
               <div className="flex flex-wrap gap-1.5">
                 {presets.complaints.map((c) => (
                   <QuickChip
@@ -743,8 +853,12 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
             </div>
 
             <div>
-              <p className="mb-1.5 text-sm font-medium text-ink">
-                Diagnosis <span className="text-red-600">*</span>
+              <p className="mb-1.5 text-sm font-semibold text-ink">
+                Diagnosis{" "}
+                <span className="text-danger-600" aria-hidden>
+                  *
+                </span>
+                <span className="sr-only"> (required)</span>
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {presets.diagnoses.map((d) => (
@@ -761,7 +875,7 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                   renderItem={(d) => (
                     <span className="flex justify-between gap-2">
                       <span>
-                        {d.name} {d.mine && <span className="ml-1 rounded bg-brand-50 px-1 text-xs text-brand-800">yours</span>}
+                        {d.name} {d.mine && <Badge tone="brand" className="ms-1 align-middle">yours</Badge>}
                       </span>
                       {d.code && <span className="text-xs text-slate-500">{d.code}</span>}
                     </span>
@@ -784,9 +898,9 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
 
             <div>
               {!showVitals ? (
-                <button type="button" onClick={() => setShowVitals(true)} className="text-sm font-semibold text-brand-700 hover:underline">
-                  + Add vitals (optional)
-                </button>
+                <Button type="button" variant="ghost" size="sm" className="-ms-3" icon={<Plus aria-hidden />} onClick={() => setShowVitals(true)}>
+                  Add vitals (optional)
+                </Button>
               ) : (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   {(
@@ -804,7 +918,7 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                     const invalid = raw !== null && raw !== undefined && raw !== "" && (clean === null || clean === undefined);
                     return (
                       <div key={key}>
-                        <label htmlFor={`rx-v-${key}`} className="block text-xs font-medium text-slate-600">
+                        <label htmlFor={`rx-v-${key}`} className="block text-xs font-semibold text-slate-600">
                           {label}
                         </label>
                         <input
@@ -815,9 +929,10 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                           placeholder={ph}
                           value={raw ?? ""}
                           onChange={(e) => change((c) => ({ ...c, vitals: { ...c.vitals, [key]: e.target.value || null } }))}
-                          className={`${fieldClass} mt-0.5 ${invalid ? "border-amber-400" : ""}`}
+                          aria-invalid={invalid || undefined}
+                          className={cx(fieldClass, "mt-1")}
                         />
-                        {invalid && <p className="text-[11px] text-amber-700">Check this value</p>}
+                        {invalid && <p className="mt-1 text-xs text-warning-700">Check this value</p>}
                       </div>
                     );
                   })}
@@ -854,7 +969,7 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                   renderItem={(t) => (
                     <span className="flex justify-between gap-2">
                       <span>
-                        {t.name} {t.mine && <span className="ml-1 rounded bg-brand-50 px-1 text-xs text-brand-800">yours</span>}
+                        {t.name} {t.mine && <Badge tone="brand" className="ms-1 align-middle">yours</Badge>}
                       </span>
                       <span className="text-xs text-slate-500">{CATEGORY_LABELS[t.category]}</span>
                     </span>
@@ -865,7 +980,7 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
               </div>
             </div>
             {content.tests.length > 0 && (
-              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              <ul className="divide-y divide-line rounded-card-sm border border-line">
                 {content.tests.map((t, i) => (
                   <li key={t.name} className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center">
                     <div className="min-w-0 sm:w-1/2">
@@ -881,16 +996,16 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                       maxLength={300}
                       value={t.notes ?? ""}
                       onChange={(e) => change((c) => ({ ...c, tests: c.tests.map((x, j) => (j === i ? { ...x, notes: e.target.value } : x)) }))}
-                      className={`${fieldClass} flex-1 py-1.5`}
+                      className={cx(fieldClass, "flex-1")}
                     />
-                    <button
-                      type="button"
-                      aria-label={`Remove ${t.name}`}
+                    <IconButton
+                      label={`Remove ${t.name}`}
+                      size="sm"
+                      className="self-end text-slate-500 hover:bg-danger-50 hover:text-danger-700 sm:self-auto"
                       onClick={() => change((c) => ({ ...c, tests: c.tests.filter((_, j) => j !== i) }))}
-                      className="self-end rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-red-50 hover:text-red-700 sm:self-auto"
                     >
-                      ✕
-                    </button>
+                      <X aria-hidden />
+                    </IconButton>
                   </li>
                 ))}
               </ul>
@@ -927,7 +1042,7 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
               renderItem={(m) => (
                 <span className="block">
                   <span className="font-semibold text-ink">{m.name}</span> <span className="text-slate-700">{[m.strength, m.form].filter(Boolean).join(" ")}</span>
-                  {m.mine && <span className="ml-1 rounded bg-brand-50 px-1 text-xs text-brand-800">yours</span>}
+                  {m.mine && <Badge tone="brand" className="ms-1 align-middle">yours</Badge>}
                   {(m.generic && m.generic.toLowerCase() !== m.name.toLowerCase()) || m.manufacturer ? (
                     <span className="block truncate text-xs text-slate-500">{[m.generic !== m.name ? m.generic : null, m.manufacturer].filter(Boolean).join(" · ")}</span>
                   ) : null}
@@ -968,7 +1083,10 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
               </ul>
             )}
             {content.medicines.some((m) => allergyMatches(m, allergies).length > 0) && (
-              <p className="text-xs text-red-700">Allergy warnings are reminders from the patient&apos;s history — please check them.</p>
+              <p className="flex items-start gap-1.5 text-xs text-danger-700">
+                <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+                Allergy warnings are reminders from the patient&apos;s history — please check them.
+              </p>
             )}
           </Section>
 
@@ -1005,7 +1123,7 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
             />
 
             <div>
-              <p className="mb-1.5 text-sm font-medium text-ink">Follow-up</p>
+              <p className="mb-1.5 text-sm font-semibold text-ink">Follow-up</p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {presets.follow_up_days.map((d) => (
                   <QuickChip key={d} on={followDays === d} onClick={() => change((c) => ({ ...c, follow_up: { ...(c.follow_up ?? followUpIn(d)), target_date: followUpIn(d).target_date } }))}>
@@ -1026,11 +1144,11 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
                   onChange={(e) =>
                     change((c) => ({ ...c, follow_up: e.target.value ? { ...(c.follow_up ?? followUpIn(presets.default_follow_up_days)), target_date: e.target.value } : null }))
                   }
-                  className="rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                  className={cx(fieldClass, "sm:w-48")}
                 />
               </div>
               {content.follow_up && (
-                <div className="mt-2 rounded-lg bg-slate-50 p-3 text-sm">
+                <div className="mt-2 rounded-card-sm border border-line bg-surface-tint p-3 text-sm">
                   <p className="text-ink">
                     Around <strong>{formatDate(content.follow_up.target_date)}</strong> — the patient gets a one-tap booking for it.
                   </p>
@@ -1086,16 +1204,22 @@ export function PrescriptionEditor({ appointmentId, legacyFallback }: { appointm
         </fieldset>
 
         {!readOnly && (
-          <div className="flex flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <Button variant="danger" size="sm" onClick={() => setDialog("discard")}>
+          <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <Button variant="danger" size="sm" icon={<Trash2 aria-hidden />} onClick={() => setDialog("discard")}>
               Discard draft
             </Button>
             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-              {problem && <p className="text-sm text-amber-800">{problem}</p>}
-              <Button variant="secondary" onClick={() => void preview()}>
+              {problem && (
+                <p className="flex items-start gap-1.5 text-sm text-warning-800">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {problem}
+                </p>
+              )}
+              <Button variant="secondary" icon={<Eye aria-hidden />} onClick={() => void preview()}>
                 Preview PDF
               </Button>
               <Button
+                icon={<Send aria-hidden />}
                 onClick={() => {
                   if (problem) {
                     setNotice({ tone: "error", text: problem });

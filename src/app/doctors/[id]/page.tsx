@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Briefcase, Building2, Info, Languages, MapPin, Phone, UserRound } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DoctorPhoto, NextAvailableLine, VerifiedBadge } from "@/components/doctor-card";
@@ -12,7 +13,30 @@ import { PointsMap } from "@/components/map";
 import { RatingBadge } from "@/components/rating";
 import { ShareChooser } from "@/components/health/share-chooser";
 import { TypeBadge } from "@/components/status-badge";
-import { Alert, Button, ButtonLink, Card, Container, Field, PageLoading, Select, Textarea } from "@/components/ui";
+import {
+  Alert,
+  BackLink,
+  Badge,
+  BlockLoading,
+  Button,
+  ButtonLink,
+  Card,
+  Chip,
+  Container,
+  EmptyState,
+  ErrorState,
+  Field,
+  PageLoading,
+  Radio,
+  ScrollRow,
+  SectionHeading,
+  Select,
+  SelectableCard,
+  Stepper,
+  Textarea,
+  cx,
+  focusRing,
+} from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { METHOD_LABELS, useDiscovery, VISIT_LABELS } from "@/lib/discovery";
@@ -31,6 +55,7 @@ import type {
 } from "@/lib/types";
 
 const DAYS_SHOWN = 14;
+const STEPS = ["Visit type", "Date & time", "Details", "Confirm"];
 
 function optionKey(o: PracticeOption) {
   return `${o.practice_id}:${o.type}`;
@@ -38,6 +63,33 @@ function optionKey(o: PracticeOption) {
 
 function optionLabel(o: PracticeOption) {
   return o.type === "clinic" ? `In-clinic · ${o.facility?.name ?? "Clinic"}` : VISIT_LABELS[o.type];
+}
+
+/** A labelled block inside the booking form (replaces the old "2.", "3." prefixes). */
+function Step({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <div>
+        <p className="text-sm font-semibold text-ink">{title}</p>
+        {hint && <p className="text-xs text-slate-500">{hint}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-card-sm bg-brand-50 text-brand-700 [&_svg]:size-4.5" aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs text-slate-500">{label}</p>
+        <p className="break-words text-sm font-semibold text-ink">{value}</p>
+      </div>
+    </div>
+  );
 }
 
 function DoctorProfile() {
@@ -48,7 +100,10 @@ function DoctorProfile() {
   const ref = useDiscovery();
 
   const [doctor, setDoctor] = useState<{ id: string; data?: DoctorPublic; error?: string } | null>(null);
+  const [doctorAttempt, setDoctorAttempt] = useState(0);
   const [slots, setSlots] = useState<{ id: string; data: Slot[] } | null>(null);
+  // A failed fetch is remembered (and shown) instead of being mistaken for "no open times".
+  const [slotsError, setSlotsError] = useState<string | null>(null);
   const [slotsVersion, setSlotsVersion] = useState(0);
   const [chosenOption, setChosenOption] = useState<string | null>(null);
   const [chosenDate, setChosenDate] = useState<string | null>(null);
@@ -85,16 +140,21 @@ function DoctorProfile() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, doctorAttempt]);
 
   useEffect(() => {
     let cancelled = false;
     const from = clinicToday();
     const to = addDays(from, DAYS_SHOWN - 1);
     api<Slot[]>(`/doctors/${id}/available-slots?from=${from}&to=${to}`, { auth: false })
-      .then((data) => !cancelled && setSlots({ id, data }))
-      // A failed background refresh keeps the times already on screen.
-      .catch(() => !cancelled && setSlots((prev) => (prev?.id === id ? prev : { id, data: [] })));
+      .then((data) => {
+        if (cancelled) return;
+        setSlots({ id, data });
+        setSlotsError(null);
+      })
+      // A failed background refresh keeps the times already on screen; the error is shown
+      // alongside them (or instead of the skeleton when nothing has loaded yet).
+      .catch((e) => !cancelled && setSlotsError(messageOf(e)));
     return () => {
       cancelled = true;
     };
@@ -103,8 +163,17 @@ function DoctorProfile() {
   const currentDoctor = doctor?.id === id ? doctor : null;
   const d = currentDoctor?.data;
   const options = useMemo(() => d?.options ?? [], [d]);
+  // The phone booking bar sits at the very bottom, so the floating layers (assistant button,
+  // call dock, toast) move up above it while it's shown (same hook as the dashboard tab bar).
+  const hasBar = options.length > 0;
+  useEffect(() => {
+    if (!hasBar) return;
+    document.documentElement.classList.add("has-bottom-nav");
+    return () => document.documentElement.classList.remove("has-bottom-nav");
+  }, [hasBar]);
   const wanted = `${search.get("practice")}:${search.get("type")}`;
   const option = options.find((o) => optionKey(o) === chosenOption) ?? options.find((o) => optionKey(o) === wanted) ?? options[0] ?? null;
+  const optionChosen = options.length === 1 || chosenOption !== null || options.some((o) => optionKey(o) === wanted);
 
   const currentSlots = useMemo(() => {
     const all = slots?.id === id ? slots.data : null;
@@ -123,6 +192,11 @@ function DoctorProfile() {
   const selectionTaken = chosenSlot !== null && currentSlots !== null && selectedSlot === null;
   const dates = [...slotsByDate.keys()];
   const activeDate = chosenDate && slotsByDate.has(chosenDate) ? chosenDate : (dates[0] ?? null);
+  // Every day of the window, so days without times are shown muted rather than missing.
+  const allDays = useMemo(() => {
+    const from = clinicToday();
+    return Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(from, i));
+  }, []);
 
   const onlineMethods = ref?.payments.online_methods ?? [];
   const online = option && option.type !== "clinic";
@@ -140,8 +214,17 @@ function DoctorProfile() {
   if (currentDoctor.error || !d) {
     return (
       <Container className="py-16">
-        <Alert tone="error">{currentDoctor.error}</Alert>
-        <ButtonLink href="/doctors" variant="secondary" className="mt-6">Back to doctors</ButtonLink>
+        <ErrorState
+          title="This profile couldn't be opened"
+          message={currentDoctor.error}
+          onRetry={() => {
+            setDoctor(null);
+            setDoctorAttempt((n) => n + 1);
+          }}
+        />
+        <div className="mt-6 text-center">
+          <ButtonLink href="/doctors" variant="secondary">Back to doctors</ButtonLink>
+        </div>
       </Container>
     );
   }
@@ -152,6 +235,14 @@ function DoctorProfile() {
   const slotToBook = selectedSlot !== null ? currentSlots?.find((s) => s.id === selectedSlot) : undefined;
   const clinics = options.filter((o) => o.type === "clinic");
   const priceList = options.map((o) => ({ key: optionKey(o), label: optionLabel(o), fee: formatFee(o.fee) }));
+  const hasExpertise = Boolean(d.expertise?.length || d.conditions_treated?.length || d.treatments_offered?.length);
+  const sections = [
+    d.bio ? { id: "about", label: "About" } : null,
+    hasExpertise ? { id: "expertise", label: "Expertise" } : null,
+    clinics.length > 0 ? { id: "clinics", label: "Clinics" } : null,
+    { id: "reviews", label: "Reviews" },
+  ].filter((s): s is { id: string; label: string } => s !== null);
+  const step = confirming ? 3 : selectedSlot !== null ? 2 : optionChosen ? 1 : 0;
 
   // The button only opens the summary; nothing is booked until it's confirmed there.
   function review(e: FormEvent) {
@@ -189,260 +280,405 @@ function DoctorProfile() {
     }
   }
 
+  function retrySlots() {
+    setSlotsError(null);
+    setSlotsVersion((v) => v + 1);
+  }
+
+  const chipBase = cx(
+    "inline-flex min-h-11 items-center justify-center rounded-field border text-sm font-medium transition-colors duration-150",
+    focusRing,
+  );
+
   return (
-    <Container className="py-10">
-      <Link href="/doctors" className="text-sm font-medium text-brand-700 hover:underline">← All doctors</Link>
+    <Container className="py-8 pb-28 lg:py-10">
+      <BackLink href="/doctors">All doctors</BackLink>
 
       {/* grid-cols-1 / min-w-0: on phones the column is the screen's width, so the row of days
           scrolls inside its box instead of widening the page. */}
       <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-6">
-          <Card className="h-fit min-w-0">
-            <div className="flex flex-col gap-5 sm:flex-row">
-              <DoctorPhoto doctor={d} size="lg" />
-              <div className="min-w-0">
-                <h1 className="break-words text-2xl font-bold text-ink">{name}</h1>
-                {d.specialty && (
-                  <p className="text-lg font-medium text-brand-700">
-                    {d.specialty}
-                    {d.sub_specialty && <span className="font-normal text-slate-600"> · {d.sub_specialty}</span>}
-                  </p>
-                )}
-                {d.qualifications && <p className="text-slate-600">{d.qualifications}</p>}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {d.pmdc_verified && <VerifiedBadge />}
-                  <RatingBadge average={d.rating_average} count={d.review_count} />
-                  {(d.consultation_types ?? []).map((t) => <TypeBadge key={t} type={t} />)}
+          {/* Header */}
+          <section className="min-w-0" aria-labelledby="doctor-name">
+            <Card className="min-w-0">
+              <div className="flex flex-col gap-5 sm:flex-row">
+                <DoctorPhoto doctor={d} size="xl" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <h1 id="doctor-name" className="text-h2 min-w-0 break-words">{name}</h1>
+                    {d.pmdc_verified && <VerifiedBadge />}
+                  </div>
+                  {d.specialty && (
+                    <p className="text-body-lg mt-1 break-words font-medium text-brand-700">
+                      {d.specialty}
+                      {d.sub_specialty && <span className="font-normal text-slate-600"> · {d.sub_specialty}</span>}
+                    </p>
+                  )}
+                  {d.qualifications && <p className="mt-1 break-words text-slate-600">{d.qualifications}</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="whitespace-nowrap">
+                      <RatingBadge average={d.rating_average} count={d.review_count} />
+                    </span>
+                    {(d.consultation_types ?? []).map((t) => <TypeBadge key={t} type={t} />)}
+                  </div>
+                  <NextAvailableLine doctor={d} className="mt-3" />
                 </div>
-                <div className="mt-1"><NextAvailableLine doctor={d} /></div>
               </div>
-            </div>
-            <dl className="mt-6 grid gap-4 border-t border-slate-200 pt-6 sm:grid-cols-3">
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-500">Experience</dt>
-                <dd className="mt-1 font-semibold text-ink">{d.experience_years !== null ? `${d.experience_years} years` : "—"}</dd>
+              <div className="mt-6 grid gap-4 border-t border-line pt-6 sm:grid-cols-3">
+                <Stat icon={<Briefcase aria-hidden />} label="Experience" value={d.experience_years !== null ? `${d.experience_years} years` : "—"} />
+                <Stat icon={<Languages aria-hidden />} label="Languages" value={d.languages?.length ? d.languages.join(", ") : "—"} />
+                <Stat icon={<UserRound aria-hidden />} label="Gender" value={d.gender ? d.gender.charAt(0).toUpperCase() + d.gender.slice(1) : "—"} />
               </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-500">Languages</dt>
-                <dd className="mt-1 font-semibold text-ink">{d.languages?.length ? d.languages.join(", ") : "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-500">Gender</dt>
-                <dd className="mt-1 font-semibold capitalize text-ink">{d.gender ?? "—"}</dd>
-              </div>
-              <div className="sm:col-span-3">
-                <dt className="text-xs uppercase tracking-wide text-slate-500">Consultation fees</dt>
-                <dd className="mt-1 space-y-0.5">
-                  {priceList.length === 0 && <span className="font-semibold text-ink">{formatFee(d.consultation_fee) ?? "—"}</span>}
+              <div className="mt-5 rounded-card-sm bg-surface-tint p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Consultation fees</p>
+                <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                  {priceList.length === 0 && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-sm text-slate-600">Consultation</dt>
+                      <dd className="font-semibold text-ink">{formatFee(d.consultation_fee) ?? "—"}</dd>
+                    </div>
+                  )}
                   {priceList.map((p) => (
-                    <p key={p.key} className="text-ink"><span className="font-semibold">{p.fee ?? "—"}</span> <span className="text-slate-600">· {p.label}</span></p>
+                    <div key={p.key} className="flex items-baseline justify-between gap-3">
+                      <dt className="min-w-0 break-words text-sm text-slate-600">{p.label}</dt>
+                      <dd className="shrink-0 font-semibold text-ink">{p.fee ?? "—"}</dd>
+                    </div>
                   ))}
-                </dd>
+                </dl>
               </div>
-            </dl>
-            {d.bio && (
-              <div className="mt-6 border-t border-slate-200 pt-6">
-                <h2 className="font-semibold text-ink">About</h2>
-                <p className="mt-2 whitespace-pre-line break-words text-slate-600">{d.bio}</p>
-              </div>
-            )}
-            {(d.expertise?.length || d.conditions_treated?.length || d.treatments_offered?.length) ? (
-              <div className="mt-6 grid gap-5 border-t border-slate-200 pt-6 sm:grid-cols-3">
-                {d.expertise && d.expertise.length > 0 && (
-                  <div>
-                    <h2 className="text-sm font-semibold text-ink">Areas of expertise</h2>
-                    <ul className="mt-2 space-y-1 text-sm text-slate-600">{d.expertise.map((x) => <li key={x}>{x}</li>)}</ul>
-                  </div>
-                )}
-                {d.conditions_treated && d.conditions_treated.length > 0 && (
-                  <div>
-                    <h2 className="text-sm font-semibold text-ink">Conditions treated</h2>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {d.conditions_treated.map((c) => (
-                        <Link key={c.slug} href={`/doctors?condition=${c.slug}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700 hover:bg-brand-50">{c.name}</Link>
-                      ))}
+            </Card>
+          </section>
+
+          {/* In-page section nav (desktop) */}
+          <nav aria-label="Profile sections" className="sticky top-(--header-h) z-(--z-sticky) hidden lg:block">
+            <div className="scroll-row gap-1 rounded-card border border-line bg-surface/95 p-1.5 shadow-card backdrop-blur">
+              {sections.map((s) => (
+                <a key={s.id} href={`#${s.id}`} className={cx("inline-flex min-h-10 items-center rounded-field px-3.5 text-sm font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-800", focusRing)}>
+                  {s.label}
+                </a>
+              ))}
+            </div>
+          </nav>
+
+          {d.bio && (
+            <section id="about" className="scroll-mt-24" aria-labelledby="about-title">
+              <Card>
+                <h2 id="about-title" className="text-h3">About</h2>
+                <p className="mt-3 whitespace-pre-line break-words text-slate-600">{d.bio}</p>
+              </Card>
+            </section>
+          )}
+
+          {hasExpertise && (
+            <section id="expertise" className="scroll-mt-24" aria-labelledby="expertise-title">
+              <Card>
+                <h2 id="expertise-title" className="text-h3">Expertise</h2>
+                <div className="mt-4 grid gap-5">
+                  {d.expertise && d.expertise.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-ink">Areas of expertise</h3>
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {d.expertise.map((x) => (
+                          <li key={x}><Badge tone="brand" size="md">{x}</Badge></li>
+                        ))}
+                      </ul>
                     </div>
-                  </div>
-                )}
-                {d.treatments_offered && d.treatments_offered.length > 0 && (
-                  <div>
-                    <h2 className="text-sm font-semibold text-ink">Treatments &amp; procedures</h2>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {d.treatments_offered.map((t) => (
-                        <Link key={t.slug} href={`/doctors?treatment=${t.slug}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700 hover:bg-brand-50">{t.name}</Link>
-                      ))}
+                  )}
+                  {d.conditions_treated && d.conditions_treated.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-ink">Conditions treated</h3>
+                      <ul className="mt-2 flex flex-wrap gap-2">
+                        {d.conditions_treated.map((c) => (
+                          <li key={c.slug}><Chip href={`/doctors?condition=${c.slug}`}>{c.name}</Chip></li>
+                        ))}
+                      </ul>
                     </div>
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </Card>
+                  )}
+                  {d.treatments_offered && d.treatments_offered.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-ink">Treatments &amp; procedures</h3>
+                      <ul className="mt-2 flex flex-wrap gap-2">
+                        {d.treatments_offered.map((t) => (
+                          <li key={t.slug}><Chip href={`/doctors?treatment=${t.slug}`}>{t.name}</Chip></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            </section>
+          )}
 
           {clinics.length > 0 && (
-            <Card>
-              <h2 className="text-lg font-semibold text-ink">Clinics &amp; hospitals</h2>
-              <ul className="mt-3 space-y-3">
-                {clinics.map((o) => (
-                  <li key={o.practice_id} className="text-sm">
-                    <p className="font-semibold text-ink">{o.facility?.name} <span className="font-normal text-slate-600">· {formatFee(o.fee) ?? "fee not set"}</span></p>
-                    <p className="text-slate-600">{[o.facility?.address, o.facility?.area, o.facility?.city].filter(Boolean).join(", ")}</p>
-                    {o.phone && <p className="text-slate-600">Phone: {o.phone}</p>}
-                    {o.booking_notes && <p className="text-slate-600">Before you book: {o.booking_notes}</p>}
-                  </li>
-                ))}
-              </ul>
-              {clinicPoints.length > 0 && <div className="mt-4"><PointsMap points={clinicPoints} height="h-64" /></div>}
-            </Card>
+            <section id="clinics" className="scroll-mt-24" aria-labelledby="clinics-title">
+              <Card>
+                <SectionHeading title={<span id="clinics-title">Clinics &amp; hospitals</span>} />
+                <ul className="mt-4 divide-y divide-line">
+                  {clinics.map((o) => (
+                    <li key={o.practice_id} className="flex gap-3 py-4 first:pt-0 last:pb-0">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-card-sm bg-brand-50 text-brand-700" aria-hidden>
+                        <Building2 className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <p className="min-w-0 break-words font-semibold text-ink">{o.facility?.name}</p>
+                          <p className="shrink-0 text-sm font-semibold text-ink">{formatFee(o.fee) ?? <span className="font-normal text-slate-500">Fee not set</span>}</p>
+                        </div>
+                        <div className="mt-1.5 grid gap-1 text-sm text-slate-600">
+                          {(o.facility?.address || o.facility?.area || o.facility?.city) && (
+                            <p className="flex items-start gap-1.5">
+                              <MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
+                              <span className="min-w-0 break-words">{[o.facility?.address, o.facility?.area, o.facility?.city].filter(Boolean).join(", ")}</span>
+                            </p>
+                          )}
+                          {o.phone && (
+                            <p className="flex items-center gap-1.5">
+                              <Phone className="size-4 shrink-0 text-slate-400" aria-hidden />
+                              <span>{o.phone}</span>
+                            </p>
+                          )}
+                          {o.booking_notes && (
+                            <p className="flex items-start gap-1.5">
+                              <Info className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
+                              <span className="min-w-0 break-words">Before you book: {o.booking_notes}</span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {clinicPoints.length > 0 && <div className="mt-5"><PointsMap points={clinicPoints} height="h-64" /></div>}
+              </Card>
+            </section>
           )}
         </div>
 
         {/* Booking spans both rows on wide screens; on a phone it comes before the reviews. */}
-        <Card className="h-fit min-w-0 lg:row-span-2">
-          <h2 id="book" className="text-lg font-semibold text-ink">Book an appointment</h2>
-          {options.length === 0 && <p className="mt-4 text-slate-600">This doctor isn&apos;t taking bookings right now.</p>}
-          {options.length > 0 && (
-            <form onSubmit={review} className="mt-4 space-y-5">
-              {canBook && family && (
-                <Field label="1. Who is this appointment for?" htmlFor="for-whom"
-                  hint={<Link href="/patient/family" className="font-semibold text-brand-700 hover:underline">{family.people.length > 1 ? "Manage family members" : "Booking for a child or parent? Add them first"}</Link>}>
-                  <Select id="for-whom" value={forPerson?.id ?? ""}
-                    onChange={(e) => {
-                      setForId(Number(e.target.value));
-                      // Each person has their own record: the sharing step starts again for them.
-                      setMyHistory(null);
-                      setHistoryError(null);
-                      setExcluded(new Set());
-                    }}>
-                    {family.people.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.is_account_holder ? `Me (${p.full_name ?? "account holder"})` : `${p.full_name} — ${RELATION_LABELS[p.relation as Exclude<Relation, "self">].toLowerCase()}`}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+        <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:row-span-2 lg:max-h-[calc(100dvh-var(--header-h)-2rem)] lg:overflow-y-auto">
+          <section id="book" className="min-w-0 scroll-mt-24" aria-labelledby="book-title">
+            <Card className="min-w-0">
+              <h2 id="book-title" className="text-h3">Book an appointment</h2>
+              {options.length === 0 && (
+                <EmptyState compact illustration="calendar" title="Not taking bookings right now" className="mt-4">
+                  This doctor isn&apos;t taking bookings at the moment. Check back later.
+                </EmptyState>
               )}
+              {options.length > 0 && (
+                <form onSubmit={review} className="mt-4 space-y-6">
+                  <Stepper steps={STEPS} current={step} />
 
-              <fieldset>
-                <legend className="mb-2 text-sm font-medium text-ink">2. How would you like to consult?</legend>
-                <div className="space-y-2">
-                  {options.map((o) => {
-                    const active = option && optionKey(o) === optionKey(option);
-                    return (
-                      <label key={optionKey(o)} className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 text-sm ${active ? "border-brand-700 bg-brand-50 ring-1 ring-brand-700" : "border-slate-300 hover:bg-slate-50"}`}>
-                        <span className="flex items-start gap-2">
-                          <input type="radio" name="option" className="mt-0.5 accent-brand-700" checked={Boolean(active)}
-                            onChange={() => { setChosenOption(optionKey(o)); setChosenSlot(null); setChosenDate(null); }} />
-                          <span>
-                            <span className="block font-semibold text-ink">{optionLabel(o)}</span>
-                            {o.facility && <span className="block text-slate-600">{[o.facility.area, o.facility.city].filter(Boolean).join(", ")}</span>}
-                            {o.distance_km != null && <span className="block text-slate-500">{o.distance_km.toFixed(1)} km away</span>}
-                          </span>
-                        </span>
-                        <span className="shrink-0 font-semibold text-ink">{formatFee(o.fee) ?? "—"}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-                {option?.booking_notes && <p className="mt-2 text-sm text-slate-600">Before you book: {option.booking_notes}</p>}
-              </fieldset>
-
-              {currentSlots === null && <p className="text-slate-500">Loading available times…</p>}
-              {currentSlots !== null && dates.length === 0 && (
-                <p className="text-slate-600">No open times for this in the next {DAYS_SHOWN} days. Try another way to consult, or check back later.</p>
-              )}
-              {activeDate && (
-                <>
-                  <div>
-                    <p className="mb-2 text-sm font-medium text-ink">3. Choose a day</p>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {dates.map((date) => {
-                        const { weekday, day } = formatDayShort(date);
-                        const active = date === activeDate;
-                        return (
-                          <button key={date} type="button" onClick={() => { setChosenDate(date); setChosenSlot(null); }}
-                            className={`shrink-0 rounded-lg border px-3 py-2 text-center text-sm ${active ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-ink hover:bg-slate-50"}`}>
-                            <span className="block font-semibold">{weekday}</span>
-                            <span className="block">{day}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <fieldset>
-                    <legend className="mb-2 text-sm font-medium text-ink">Choose a time</legend>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(slotsByDate.get(activeDate) ?? []).map((slot) => {
-                        const active = slot.id === selectedSlot;
-                        return (
-                          <button key={slot.id} type="button" aria-pressed={active} onClick={() => setChosenSlot(slot.id)}
-                            className={`rounded-lg border px-2 py-2 text-sm font-medium ${active ? "border-brand-700 bg-brand-50 text-brand-800 ring-1 ring-brand-700" : "border-slate-300 text-ink hover:bg-slate-50"}`}>
-                            {formatTime(slot.start_time)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                </>
-              )}
-
-              {canBook && (
-                <Field label="4. Reason for visit" htmlFor="notes" hint="Optional — shared with the doctor.">
-                  <Textarea id="notes" rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                </Field>
-              )}
-
-              {canBook && option && option.fee && Number(option.fee) > 0 && (
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-ink">5. Payment</legend>
-                  {online ? (
-                    onlineMethods.length ? (
-                      <div className="space-y-2">
-                        <p className="text-sm text-slate-600">Online consultations are paid to MedConnect&apos;s account. After booking you&apos;ll see the account details and add your transaction reference.</p>
-                        {onlineMethods.map((m) => (
-                          <label key={m.method} className="flex cursor-pointer items-center gap-2 text-sm">
-                            <input type="radio" name="pay" className="accent-brand-700" checked={payWith === m.method} onChange={() => setMethod(m.method)} />
-                            {m.label}
-                          </label>
+                  {canBook && family && (
+                    <Field label="Who is this appointment for?" htmlFor="for-whom"
+                      hint={<Link href="/patient/family" className="font-semibold text-brand-700 hover:underline">{family.people.length > 1 ? "Manage family members" : "Booking for a child or parent? Add them first"}</Link>}>
+                      <Select id="for-whom" value={forPerson?.id ?? ""}
+                        onChange={(e) => {
+                          setForId(Number(e.target.value));
+                          // Each person has their own record: the sharing step starts again for them.
+                          setMyHistory(null);
+                          setHistoryError(null);
+                          setExcluded(new Set());
+                        }}>
+                        {family.people.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.is_account_holder ? `Me (${p.full_name ?? "account holder"})` : `${p.full_name} — ${RELATION_LABELS[p.relation as Exclude<Relation, "self">].toLowerCase()}`}
+                          </option>
                         ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-slate-600">MedConnect will tell you how to pay after booking.</p>
-                    )
-                  ) : (
-                    <p className="text-sm text-slate-600">Pay {fee} at the clinic (cash).</p>
+                      </Select>
+                    </Field>
                   )}
-                </fieldset>
-              )}
 
-              {selectionTaken && !bookError && <Alert tone="warning">The time you picked was just booked by someone else. Please choose another.</Alert>}
-              {bookError && <Alert tone="error">{bookError}</Alert>}
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-semibold text-ink">How would you like to consult?</legend>
+                    <div className="space-y-2">
+                      {options.map((o) => {
+                        const active = Boolean(option && optionKey(o) === optionKey(option));
+                        return (
+                          <SelectableCard
+                            key={optionKey(o)}
+                            selected={active}
+                            input={
+                              <input type="radio" name="option" checked={active}
+                                onChange={() => { setChosenOption(optionKey(o)); setChosenSlot(null); setChosenDate(null); }} />
+                            }
+                          >
+                            <span className="flex items-start justify-between gap-3">
+                              <span className="min-w-0">
+                                <span className="block break-words text-sm font-semibold text-ink">{optionLabel(o)}</span>
+                                {o.facility && <span className="block text-sm text-slate-600">{[o.facility.area, o.facility.city].filter(Boolean).join(", ")}</span>}
+                                {o.distance_km != null && <span className="block text-xs text-slate-500">{o.distance_km.toFixed(1)} km away</span>}
+                              </span>
+                              <span className="shrink-0 text-sm font-semibold text-ink">{formatFee(o.fee) ?? "—"}</span>
+                            </span>
+                          </SelectableCard>
+                        );
+                      })}
+                    </div>
+                    {option?.booking_notes && (
+                      <p className="flex items-start gap-1.5 text-sm text-slate-600">
+                        <Info className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
+                        <span>Before you book: {option.booking_notes}</span>
+                      </p>
+                    )}
+                  </fieldset>
 
-              {status === "loading" ? null : !session ? (
-                <ButtonLink href={`/login?next=${encodeURIComponent(`/doctors/${id}`)}`} variant="accent" className="w-full">Log in to book</ButtonLink>
-              ) : !canBook ? (
-                <Alert tone="info">This account can&apos;t book appointments.</Alert>
-              ) : needsName ? (
-                <Alert tone="warning">
-                  Add your full name to your profile before booking.{" "}
-                  <Link href="/patient/profile" className="font-semibold underline">Complete profile</Link>
-                </Alert>
-              ) : (
-                <Button type="submit" variant="accent" size="lg" className="w-full" disabled={selectedSlot === null}>
-                  {selectedSlot === null ? "Select a time" : "Review booking"}
-                </Button>
+                  {slotsError && (
+                    <Alert
+                      tone="error"
+                      title={currentSlots === null ? "Open times couldn't be loaded" : "Open times couldn't be refreshed"}
+                      action={<Button variant="secondary" size="sm" onClick={retrySlots}>Try again</Button>}
+                    >
+                      {slotsError}
+                    </Alert>
+                  )}
+
+                  {currentSlots === null && !slotsError && (
+                    <div role="status" aria-live="polite" className="space-y-4">
+                      <span className="sr-only">Loading available times…</span>
+                      <div className="flex gap-2 overflow-hidden" aria-hidden>
+                        {Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-14 w-16 shrink-0" />)}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-hidden>
+                        {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton h-11" />)}
+                      </div>
+                    </div>
+                  )}
+
+                  {currentSlots !== null && dates.length === 0 && (
+                    <EmptyState compact illustration="calendar" title={`No open times in the next ${DAYS_SHOWN} days`}>
+                      Try another way to consult, or check back later.
+                    </EmptyState>
+                  )}
+
+                  {activeDate && (
+                    <>
+                      <Step title="Choose a day">
+                        <ScrollRow label="Days" gap="gap-2">
+                          {allDays.map((date) => {
+                            const { weekday, day } = formatDayShort(date);
+                            const available = slotsByDate.has(date);
+                            const active = date === activeDate;
+                            return (
+                              <button
+                                key={date}
+                                type="button"
+                                aria-pressed={active}
+                                disabled={!available}
+                                onClick={() => { setChosenDate(date); setChosenSlot(null); }}
+                                className={cx(
+                                  chipBase,
+                                  "w-16 flex-col px-2 py-1.5 leading-tight",
+                                  active
+                                    ? "border-brand-700 bg-brand-700 text-white"
+                                    : available
+                                      ? "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50"
+                                      : "cursor-not-allowed border-line bg-surface-tint text-slate-400",
+                                )}
+                              >
+                                <span className="block text-xs font-semibold uppercase">{weekday}</span>
+                                <span className="block">{day}</span>
+                                {!available && <span className="sr-only"> (no open times)</span>}
+                              </button>
+                            );
+                          })}
+                        </ScrollRow>
+                      </Step>
+                      <fieldset className="space-y-2">
+                        <legend className="text-sm font-semibold text-ink">Choose a time</legend>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {(slotsByDate.get(activeDate) ?? []).map((slot) => {
+                            const active = slot.id === selectedSlot;
+                            return (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setChosenSlot(slot.id)}
+                                className={cx(
+                                  chipBase,
+                                  "px-2 tabular-nums",
+                                  active ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
+                                )}
+                              >
+                                {formatTime(slot.start_time)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    </>
+                  )}
+
+                  {canBook && (
+                    <Field label="Reason for visit" htmlFor="notes" hint="Optional — shared with the doctor." optional>
+                      <Textarea id="notes" rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    </Field>
+                  )}
+
+                  {canBook && option && option.fee && Number(option.fee) > 0 && (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-semibold text-ink">Payment</legend>
+                      {online ? (
+                        onlineMethods.length ? (
+                          <div className="space-y-1">
+                            <p className="text-sm text-slate-600">Online consultations are paid to MedConnect&apos;s account. After booking you&apos;ll see the account details and add your transaction reference.</p>
+                            {onlineMethods.map((m) => (
+                              <Radio key={m.method} name="pay" label={m.label} checked={payWith === m.method} onChange={() => setMethod(m.method)} />
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-600">MedConnect will tell you how to pay after booking.</p>
+                        )
+                      ) : (
+                        <p className="text-sm text-slate-600">Pay {fee} at the clinic (cash).</p>
+                      )}
+                    </fieldset>
+                  )}
+
+                  {selectionTaken && !bookError && <Alert tone="warning">The time you picked was just booked by someone else. Please choose another.</Alert>}
+                  {bookError && <Alert tone="error">{bookError}</Alert>}
+
+                  {status === "loading" ? null : !session ? (
+                    <ButtonLink href={`/login?next=${encodeURIComponent(`/doctors/${id}`)}`} variant="accent" size="lg" className="w-full">Log in to book</ButtonLink>
+                  ) : !canBook ? (
+                    <Alert tone="info">This account can&apos;t book appointments.</Alert>
+                  ) : needsName ? (
+                    <Alert tone="warning">
+                      Add your full name to your profile before booking.{" "}
+                      <Link href="/patient/profile" className="font-semibold underline">Complete profile</Link>
+                    </Alert>
+                  ) : (
+                    <Button type="submit" variant="accent" size="lg" className="w-full" disabled={selectedSlot === null}>
+                      {selectedSlot === null ? "Select a time" : "Review booking"}
+                    </Button>
+                  )}
+                </form>
               )}
-            </form>
-          )}
-        </Card>
-        <div className="min-w-0 lg:col-start-1">
+            </Card>
+          </section>
+        </div>
+
+        <div id="reviews" className="min-w-0 scroll-mt-24 lg:col-start-1">
           <DoctorReviews doctorId={d.id} doctorName={d.full_name ?? "this doctor"} />
         </div>
       </div>
 
+      {/* Phone: a bar that stays at the bottom with the fee and a shortcut to the booking box. */}
+      {options.length > 0 && <div className="h-20 lg:hidden" aria-hidden />}
+      {options.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-(--z-fixed) flex items-center gap-3 border-t border-line bg-surface/95 px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))] shadow-[0_-8px_24px_-12px_rgb(15_23_42/0.2)] backdrop-blur lg:hidden">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs text-slate-500">{option ? optionLabel(option) : "Consultation"}</p>
+            <p className="text-lg font-bold leading-tight text-ink">{fee ?? "Fee not set"}</p>
+          </div>
+          <ButtonLink href="#book" variant="accent" className="shrink-0">Book appointment</ButtonLink>
+        </div>
+      )}
+
       {/* Closes by itself if the time is taken meanwhile (the warning above then shows). */}
       {confirming && slotToBook && option && (
         <ConfirmDialog title="Review and confirm" confirmLabel="Confirm booking" busyLabel="Booking…" tone="accent" onConfirm={book} onClose={() => setConfirming(false)}>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-slate-50 p-3">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-card-sm bg-surface-tint p-4 text-sm">
             <dt className="text-slate-500">Patient</dt>
             <dd className="break-words font-semibold text-ink">{forPerson?.full_name ?? displayName ?? "You"}</dd>
             <dt className="text-slate-500">Doctor</dt>
@@ -479,7 +715,7 @@ function DoctorProfile() {
           ) : myHistory ? (
             <ShareChooser history={myHistory} whose={whose(forPerson)} doctorName={d.full_name ?? "the doctor"} excluded={excluded} onChange={setExcluded} />
           ) : (
-            <p className="text-slate-500">Loading {whose(forPerson)} health record…</p>
+            <BlockLoading label={`Loading ${whose(forPerson)} health record…`} lines={3} />
           )}
           <p>
             The doctor will confirm your request, and you&apos;ll be notified when they do. Your shared history becomes visible to

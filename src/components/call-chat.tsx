@@ -1,21 +1,15 @@
 "use client";
 
-import {
-  ChatCloseIcon,
-  ChatEntry,
-  ChatToggle,
-  useChat,
-  useMaybeLayoutContext,
-  useRemoteParticipants,
-} from "@livekit/components-react";
+import { useChat, useMaybeLayoutContext, useRemoteParticipants } from "@livekit/components-react";
 import type { ReceivedChatMessage } from "@livekit/components-react";
+import { FolderOpen, Lock, MessageSquare, Paperclip, Send, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
+import type { FormEvent } from "react";
 
+import { Dialog, EmptyState, ErrorState, IconButton, Input, SkeletonText, Spinner, cx, focusRing } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { withPerson } from "@/lib/family";
 import { useAuth } from "@/lib/auth";
-import { useFocusTrap } from "@/lib/use-focus-trap";
 import { formatDate } from "@/lib/format";
 import { documentTitle, formatSize } from "@/lib/health";
 import type { CallDocument, MedicalDocument, PatientAppointment } from "@/lib/types";
@@ -27,17 +21,6 @@ import { FileViewer, WORD_TYPE, callFileUrls } from "./health/file-viewer";
 // itself is fetched from the server (only the two people on the appointment can open it).
 const DOC_MESSAGE = /^\[\[doc:(\d+)\]\]\s?([\s\S]*)$/;
 
-/** Three letters for the file badge. */
-function badgeOf(d: MedicalDocument): string {
-  const f = d.files[0];
-  if (!f) return "DOC";
-  if (f.is_dicom) return "DCM";
-  if (f.content_type === "application/pdf") return "PDF";
-  if (f.content_type === WORD_TYPE) return "DOC";
-  if (f.content_type.startsWith("image/")) return "IMG";
-  return "FILE";
-}
-
 function kindOf(d: MedicalDocument): string {
   const f = d.files[0];
   if (!f) return "Document";
@@ -48,27 +31,30 @@ function kindOf(d: MedicalDocument): string {
   return "File";
 }
 
-function DocCard({ share, onOpen, mine }: { share: CallDocument; onOpen: () => void; mine: boolean }) {
+/** "2:05 PM" for a message's timestamp. */
+function clock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** A shared document as an attachment chip; pressing it opens the file. */
+function DocChip({ share, onOpen }: { share: CallDocument; onOpen: () => void }) {
   const d = share.document;
   const size = d.files.reduce((n, f) => n + f.size_bytes, 0);
+  const title = documentTitle(d);
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="flex w-full items-center gap-2 rounded-lg bg-black/25 px-2.5 py-2 text-left text-sm hover:bg-black/40"
-      title={`Open ${documentTitle(d)}`}
+      title={`Open ${title}`}
+      className={cx(
+        "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-pill border border-line-strong bg-surface ps-3 pe-3.5 text-start text-sm font-medium text-ink transition-colors duration-150 hover:border-brand-400 hover:bg-brand-50",
+        focusRing,
+      )}
     >
-      <span
-        aria-hidden
-        className="m-0! flex h-8 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-white/15 text-[0.65rem] font-bold"
-      >
-        {badgeOf(d)}
-      </span>
-      <span className="min-w-0">
-        <span className="block truncate font-semibold">{documentTitle(d)}</span>
-        <span className="block truncate text-xs opacity-75">
-          {kindOf(d)} · {formatSize(size)} · {mine ? "shared by you" : `from ${share.shared_by_name ?? share.shared_by}`}
-        </span>
+      <Paperclip className="size-4 shrink-0 text-brand-700" aria-hidden />
+      <span className="min-w-0 truncate">{title}</span>
+      <span className="shrink-0 text-xs font-normal text-slate-500">
+        {kindOf(d)} · {formatSize(size)}
       </span>
     </button>
   );
@@ -85,10 +71,9 @@ function RecordPicker({
   onPick: (d: MedicalDocument) => void;
   onClose: () => void;
 }) {
-  const trapRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(trapRef);
   const [docs, setDocs] = useState<MedicalDocument[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     api<PatientAppointment[]>("/appointments/me")
@@ -98,72 +83,78 @@ function RecordPicker({
       })
       .then((list) => !cancelled && setDocs(list))
       .catch((e) => !cancelled && setError(messageOf(e)));
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", onKey);
     };
-  }, [onClose, appointmentId]);
+  }, [appointmentId, attempt]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
-      <div
-        ref={trapRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="record-picker-title"
-        className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white text-ink"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 id="record-picker-title" className="font-bold">
-            Share from your health record
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded px-2 py-1 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-          >
-            Close
-          </button>
+    <Dialog title="Share from your health record" onClose={onClose}>
+      {error ? (
+        <ErrorState
+          title="Couldn't load your documents"
+          message={error}
+          onRetry={() => {
+            setDocs(null);
+            setError(null);
+            setAttempt((a) => a + 1);
+          }}
+        />
+      ) : docs === null ? (
+        <div role="status" aria-live="polite" className="p-2">
+          <span className="sr-only">Loading your documents…</span>
+          <SkeletonText lines={4} />
         </div>
-        <div className="overflow-y-auto p-3">
-          {error && <p className="p-2 text-sm text-red-700">{error}</p>}
-          {!docs && !error && <p className="p-2 text-sm text-slate-500">Loading your documents…</p>}
-          {docs?.length === 0 && <p className="p-2 text-sm text-slate-600">There are no documents in your health record yet.</p>}
-          <ul className="space-y-1">
-            {docs?.map((d) => (
-              <li key={d.id}>
-                <button
-                  type="button"
-                  onClick={() => onPick(d)}
-                  className="w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100"
-                >
-                  <span className="block truncate font-semibold">{documentTitle(d)}</span>
-                  <span className="block truncate text-xs text-slate-600">
+      ) : docs.length === 0 ? (
+        <EmptyState compact illustration="records" title="No documents yet">
+          There are no documents in your health record yet.
+        </EmptyState>
+      ) : (
+        <ul className="space-y-1">
+          {docs.map((d) => (
+            <li key={d.id}>
+              <button
+                type="button"
+                onClick={() => onPick(d)}
+                className={cx(
+                  "flex min-h-11 w-full items-center gap-3 rounded-card-sm px-3 py-2 text-start transition-colors duration-150 hover:bg-surface-tint",
+                  focusRing,
+                )}
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-card-sm bg-brand-50 text-brand-700">
+                  <Paperclip className="size-4" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink">{documentTitle(d)}</span>
+                  <span className="flex items-center gap-1 truncate text-xs text-slate-600">
                     {kindOf(d)} · {formatDate(d.report_date)}
-                    {d.is_private ? " · private" : ""}
+                    {d.is_private && (
+                      <>
+                        {" · "}
+                        <Lock className="size-3" aria-hidden />
+                        private
+                      </>
+                    )}
                   </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </div>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   );
 }
 
 type Pending = { kind: "upload"; file: File } | { kind: "record"; doc: MedicalDocument };
 
 /**
- * The in-call chat: LiveKit's messages (same look and behaviour as its own chat panel), plus
- * sharing documents. A shared file is uploaded to the server — kept with the appointment and
- * in the patient's health record — and announced in the chat; everything shared in this
- * appointment's calls is listed at the top, also for someone who joins later.
+ * The in-call chat: LiveKit's messages (same data and behaviour as its own chat panel, drawn
+ * in our kit), plus sharing documents. A shared file is uploaded to the server — kept with
+ * the appointment and in the patient's health record — and announced in the chat; everything
+ * shared in this appointment's calls is listed at the top, also for someone who joins later.
  */
-export function CallChat({ appointmentId, style }: { appointmentId: number; style?: CSSProperties }) {
+export function CallChat({ appointmentId, open, className = "" }: { appointmentId: number; open: boolean; className?: string }) {
   const { session } = useAuth();
   const isPatient = session?.role === "patient";
   const { chatMessages, send, isSending } = useChat();
@@ -197,7 +188,7 @@ export function CallChat({ appointmentId, style }: { appointmentId: number; styl
 
   useEffect(() => {
     ulRef.current?.scrollTo({ top: ulRef.current.scrollHeight });
-  }, [chatMessages, docs]);
+  }, [chatMessages, docs, open]);
 
   // The unread badge on the chat button (as LiveKit's own chat does it).
   useEffect(() => {
@@ -243,124 +234,146 @@ export function CallChat({ appointmentId, style }: { appointmentId: number; styl
 
   const byId = new Map(docs.map((d) => [d.id, d]));
   const shownDocs = showAllDocs ? docs : docs.slice(-3);
+  const sharedBy = (s: CallDocument) => (s.shared_by === session?.role ? "shared by you" : `from ${s.shared_by_name ?? s.shared_by}`);
+
+  /** The bubble's tone follows who wrote it: the patient (brand) or the doctor (neutral). */
+  function bubbleTone(local: boolean): string {
+    const role = local ? session?.role : isPatient ? "doctor" : "patient";
+    return role === "patient" ? "bg-brand-50 text-ink" : "bg-slate-100 text-ink";
+  }
 
   function entry(msg: ReceivedChatMessage, idx: number, all: ReceivedChatMessage[]) {
+    const local = !!msg.from?.isLocal;
     const hideName = idx >= 1 && all[idx - 1].from === msg.from;
     const hideTimestamp = hideName && msg.timestamp - all[idx - 1].timestamp < 60_000;
     const doc = DOC_MESSAGE.exec(msg.message);
-    if (!doc) return <ChatEntry key={msg.id ?? idx} entry={msg} hideName={hideName} hideTimestamp={hideTimestamp} />;
-    const share = byId.get(Number(doc[1]));
-    const local = !!msg.from?.isLocal;
+    const share = doc ? byId.get(Number(doc[1])) : undefined;
     return (
-      <li key={msg.id ?? idx} className="lk-chat-entry" data-lk-message-origin={local ? "local" : "remote"}>
+      <li key={msg.id ?? idx} className={cx("flex flex-col gap-1", local ? "items-end" : "items-start")}>
         {!hideName && (
-          <span className="lk-meta-data">
-            <strong className="lk-participant-name">{local ? "You" : (msg.from?.name ?? msg.from?.identity)}</strong>
-          </span>
+          <span className="px-1 text-xs font-semibold text-slate-600">{local ? "You" : (msg.from?.name ?? msg.from?.identity)}</span>
         )}
-        <span className="lk-message-body" style={{ width: "100%", maxWidth: "calc(100% - 32px)" }}>
-          <span className="block text-xs opacity-80">{local ? "You shared a document" : "Shared a document"}</span>
-          {share ? (
-            <DocCard share={share} mine={share.shared_by === session?.role} onOpen={() => setViewing(share)} />
-          ) : (
-            <span className="block text-sm">{doc[2] || "Document"}</span>
+        <div
+          className={cx(
+            "max-w-[85%] min-w-0 rounded-card-sm px-3 py-2 text-sm break-words",
+            local ? "rounded-ee-sm" : "rounded-es-sm",
+            bubbleTone(local),
           )}
-        </span>
+        >
+          {doc ? (
+            <>
+              <span className="mb-1.5 block text-xs text-slate-600">{local ? "You shared a document" : "Shared a document"}</span>
+              {share ? <DocChip share={share} onOpen={() => setViewing(share)} /> : <span className="block">{doc[2] || "Document"}</span>}
+            </>
+          ) : (
+            <span className="whitespace-pre-wrap">{msg.message}</span>
+          )}
+        </div>
+        {!hideTimestamp && (
+          <time dateTime={new Date(msg.timestamp).toISOString()} className="px-1 text-xs text-slate-500">
+            {clock(msg.timestamp)}
+          </time>
+        )}
       </li>
     );
   }
 
   return (
-    <div style={style} className="lk-chat">
-      <div className="lk-chat-header">
-        Messages
+    <aside aria-label="Messages" className={cx("min-h-0 flex-col border-line bg-surface text-ink [color-scheme:light]", open ? "flex" : "hidden", className)}>
+      <div className="flex shrink-0 items-center gap-2 border-b border-line ps-4 pe-2 py-2">
+        <MessageSquare className="size-4 shrink-0 text-brand-700" aria-hidden />
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">Messages</h2>
         {layout && (
-          <ChatToggle className="lk-close-button">
-            <ChatCloseIcon />
-          </ChatToggle>
+          <IconButton label="Close messages" size="sm" className="text-slate-500" onClick={() => layout.widget.dispatch?.({ msg: "hide_chat" })}>
+            <X aria-hidden />
+          </IconButton>
         )}
       </div>
 
-      <div className="flex h-full min-h-0 flex-col self-stretch overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {docs.length > 0 && (
-          <div className="border-b border-white/10 px-3 py-2" data-testid="shared-documents">
-            <p className="mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wide opacity-75">
-              <span>Shared documents ({docs.length})</span>
+          <div className="border-b border-line bg-surface-tint px-3 py-2" data-testid="shared-documents">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-eyebrow text-slate-600">Shared documents ({docs.length})</p>
               {docs.length > 3 && (
-                <button type="button" className="normal-case underline" onClick={() => setShowAllDocs((v) => !v)}>
+                <button
+                  type="button"
+                  className={cx("min-h-8 rounded-field px-1.5 text-xs font-semibold text-brand-700 hover:underline", focusRing)}
+                  onClick={() => setShowAllDocs((v) => !v)}
+                >
                   {showAllDocs ? "Show fewer" : "Show all"}
                 </button>
               )}
-            </p>
-            <div className="max-h-48 space-y-1 overflow-y-auto">
-              {shownDocs.map((s) => (
-                <DocCard key={s.id} share={s} mine={s.shared_by === session?.role} onOpen={() => setViewing(s)} />
-              ))}
             </div>
+            <ul className="max-h-40 space-y-1.5 overflow-y-auto">
+              {shownDocs.map((s) => (
+                <li key={s.id} className="flex min-w-0 flex-col items-start gap-0.5">
+                  <DocChip share={s} onOpen={() => setViewing(s)} />
+                  <span className="px-1 text-xs text-slate-500">{sharedBy(s)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
-        <ul className="lk-list lk-chat-messages flex-1" ref={ulRef}>
+        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" ref={ulRef}>
+          {chatMessages.length === 0 && (
+            <li className="m-auto max-w-xs text-center text-sm text-slate-500">
+              Messages are only seen during this call. You can also share a document here.
+            </li>
+          )}
           {chatMessages.map(entry)}
         </ul>
         {busy && (
-          <p role="status" className="px-3 py-1.5 text-xs opacity-80">
+          <p role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs text-slate-600">
+            <Spinner className="size-3.5" />
             {busy}
           </p>
         )}
       </div>
 
-      <form className="lk-chat-form relative" onSubmit={submit}>
-        <button
-          type="button"
-          className="lk-button shrink-0 px-3!"
-          aria-label="Share a document"
+      <form className="relative flex shrink-0 items-center gap-2 border-t border-line p-2 sm:p-3" onSubmit={submit}>
+        <IconButton
+          label="Share a document"
+          variant="secondary"
           aria-haspopup={isPatient ? "menu" : undefined}
           aria-expanded={isPatient ? menuOpen : undefined}
           title="Share a document (PDF, photo, scan or Word file)"
           disabled={busy !== null}
           onClick={() => (isPatient ? setMenuOpen((o) => !o) : fileRef.current?.click())}
         >
-          <svg
-            aria-hidden
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
-          </svg>
-        </button>
+          <Paperclip aria-hidden />
+        </IconButton>
         {menuOpen && (
           <div
             role="menu"
-            className="absolute bottom-full left-3 z-10 mb-1 w-60 overflow-hidden rounded-lg border border-white/10 bg-[#2a2a2a] shadow-xl"
+            className="absolute bottom-full start-2 z-(--z-dropdown) mb-2 w-64 overflow-hidden rounded-card-sm border border-line bg-surface p-1 shadow-raised sm:start-3"
           >
             <button
               type="button"
               role="menuitem"
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-white/10"
+              className={cx("flex min-h-11 w-full items-center gap-3 rounded-field px-3 py-2 text-start text-sm hover:bg-surface-tint", focusRing)}
               onClick={() => {
                 setMenuOpen(false);
                 fileRef.current?.click();
               }}
             >
-              Upload a file
-              <span className="block text-xs opacity-70">PDF, photo, scan or Word document</span>
+              <Upload className="size-4 shrink-0 text-brand-700" aria-hidden />
+              <span>
+                <span className="block font-semibold text-ink">Upload a file</span>
+                <span className="block text-xs text-slate-600">PDF, photo, scan or Word document</span>
+              </span>
             </button>
             <button
               type="button"
               role="menuitem"
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-white/10"
+              className={cx("flex min-h-11 w-full items-center gap-3 rounded-field px-3 py-2 text-start text-sm hover:bg-surface-tint", focusRing)}
               onClick={() => {
                 setMenuOpen(false);
                 setPicking(true);
               }}
             >
-              From my health record
+              <FolderOpen className="size-4 shrink-0 text-brand-700" aria-hidden />
+              <span className="font-semibold text-ink">From my health record</span>
             </button>
           </div>
         )}
@@ -376,20 +389,20 @@ export function CallChat({ appointmentId, style }: { appointmentId: number; styl
             if (file) setPending({ kind: "upload", file });
           }}
         />
-        <input
-          className="lk-form-control lk-chat-form-input"
+        <Input
           disabled={isSending}
           ref={inputRef}
           type="text"
-          placeholder="Enter a message..."
+          placeholder="Write a message…"
           aria-label="Message"
+          className="min-w-0 flex-1"
           onInput={(ev) => ev.stopPropagation()}
           onKeyDown={(ev) => ev.stopPropagation()}
           onKeyUp={(ev) => ev.stopPropagation()}
         />
-        <button type="submit" className="lk-button lk-chat-form-button" disabled={isSending}>
-          Send
-        </button>
+        <IconButton label="Send" type="submit" variant="primary" disabled={isSending}>
+          <Send aria-hidden />
+        </IconButton>
       </form>
 
       {picking && (
@@ -442,6 +455,6 @@ export function CallChat({ appointmentId, style }: { appointmentId: number; styl
       {viewing && (
         <FileViewer document={viewing.document} urls={callFileUrls(appointmentId, viewing.id)} onClose={() => setViewing(null)} />
       )}
-    </div>
+    </aside>
   );
 }

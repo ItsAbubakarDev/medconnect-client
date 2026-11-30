@@ -6,6 +6,7 @@ import { createContext, startTransition, useCallback, useContext, useEffect, use
 import type { ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Button } from "@/components/ui";
 
 import { api, messageOf } from "./api";
 import { dashboardPath, useAuth } from "./auth";
@@ -14,7 +15,12 @@ import type { VideoToken } from "./types";
 // LiveKit (WebRTC) is only loaded once a call starts, and only in the browser.
 const CallDock = dynamic(() => import("@/components/call-dock"), {
   ssr: false,
-  loading: () => <p className="py-16 text-center text-slate-500">Starting video…</p>,
+  loading: () => (
+    <div role="status" aria-live="polite" className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+      <div className="skeleton h-64 w-full rounded-card" />
+      <p className="mt-3 text-center text-sm text-slate-500">Starting video…</p>
+    </div>
+  ),
 });
 
 export interface ActiveCall {
@@ -226,16 +232,19 @@ function RejoinBanner({ notice }: { notice: CallNotice }) {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 shadow-lg"
+      className="fixed bottom-(--float-bottom) left-4 z-(--z-fixed) w-[min(22rem,calc(100vw-2rem))] rounded-card border border-warning-200 bg-warning-50 p-4 text-sm text-warning-800 shadow-raised animate-slide-in-up"
     >
-      <p className="font-semibold">{notice.text}</p>
-      {error && <p className="mt-1 text-red-700">{error}</p>}
-      <div className="mt-3 flex gap-2">
+      <p className="font-semibold break-words">{notice.text}</p>
+      {error && (
+        <p role="alert" className="mt-1 text-danger-700">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
         {notice.canRejoin && (
-          <button
-            type="button"
-            disabled={busy}
-            className="rounded-lg bg-brand-700 px-3 py-1.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
+          <Button
+            size="sm"
+            loading={busy}
             onClick={async () => {
               setBusy(true);
               setError(null);
@@ -249,16 +258,11 @@ function RejoinBanner({ notice }: { notice: CallNotice }) {
             }}
           >
             {busy ? "Connecting…" : "Rejoin call"}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          disabled={busy}
-          className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
-          onClick={dismissNotice}
-        >
+        <Button size="sm" variant="secondary" disabled={busy} onClick={dismissNotice}>
           Dismiss
-        </button>
+        </Button>
       </div>
     </div>
   );

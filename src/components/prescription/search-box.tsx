@@ -1,7 +1,10 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
+
+import { Button, Spinner, cx, fieldBase } from "../ui";
 
 /**
  * Type-ahead for the prescription lists: suggestions as you type (debounced), ↑/↓ to move,
@@ -89,7 +92,9 @@ export function SearchBox<T>({
         {label}
       </label>
       <div className="flex gap-2">
-        <input
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4.5 -translate-y-1/2 text-slate-400" aria-hidden />
+          <input
           id={inputId}
           role="combobox"
           aria-expanded={showList}
@@ -122,23 +127,21 @@ export function SearchBox<T>({
               setOpen(false);
             }
           }}
-          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-        />
+          className={cx(fieldBase, "ps-10", loading && "pe-10")}
+          />
+          {loading && <Spinner className="absolute end-3.5 top-1/2 size-4.5 -translate-y-1/2 text-brand-600" />}
+        </div>
         {onFreeText && query.trim() && (
-          <button
-            type="button"
-            onClick={addTyped}
-            className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-ink hover:bg-slate-50"
-          >
+          <Button type="button" variant="secondary" onClick={addTyped} className="shrink-0">
             {freeTextLabel}
-          </button>
+          </Button>
         )}
       </div>
       {showList && (
         <ul
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 z-30 mt-1 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute inset-x-0 z-(--z-dropdown) mt-1 max-h-80 overflow-y-auto rounded-card-sm border border-line bg-surface py-1 shadow-overlay"
         >
           {shown.map((item, i) => (
             <li
@@ -151,16 +154,16 @@ export function SearchBox<T>({
                 pick(item);
               }}
               onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer px-3 py-2 text-sm ${i === active ? "bg-brand-50" : ""}`}
+              className={cx("flex min-h-10 cursor-pointer items-center px-3.5 py-2 text-sm transition-colors duration-150", i === active && "bg-brand-50 text-brand-900")}
             >
               {renderItem(item)}
             </li>
           ))}
           {!loading && shown.length === 0 && (
-            <li className="px-3 py-2 text-sm text-slate-500">
+            <li className="px-3.5 py-2.5 text-sm text-slate-500">
               {onFreeText ? (
                 <>
-                  Not in the list — press <kbd className="rounded border border-slate-300 px-1 text-xs">Enter</kbd> to add “
+                  Not in the list — press <kbd className="rounded-field border border-line-strong px-1 text-xs">Enter</kbd> to add “
                   {query.trim()}”
                 </>
               ) : (
@@ -168,7 +171,11 @@ export function SearchBox<T>({
               )}
             </li>
           )}
-          {loading && shown.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">Searching…</li>}
+          {loading && shown.length === 0 && (
+            <li className="flex items-center gap-2 px-3.5 py-2.5 text-sm text-slate-500" role="status">
+              <Spinner className="size-4" /> Searching…
+            </li>
+          )}
         </ul>
       )}
     </div>

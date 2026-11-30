@@ -4,16 +4,19 @@ import "@livekit/components-styles";
 
 import {
   LiveKitRoom,
-  TrackToggle,
   VideoTrack,
   isTrackReference,
   useConnectionState,
   useRemoteParticipants,
+  useTrackToggle,
   useTracks,
 } from "@livekit/components-react";
 import { ConnectionState, DisconnectReason, Track } from "livekit-client";
+import { ChevronDown, ChevronUp, Maximize2, Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+
+import { Alert, IconButton, cx, focusRing } from "@/components/ui";
 
 import { CallConference } from "./call-conference";
 import { CallScribe } from "./call-scribe";
@@ -40,6 +43,8 @@ function MiniCall({ appointmentId, onLeaveRequest }: { appointmentId: number; on
   const [collapsed, setCollapsed] = useState(false);
   const state = useConnectionState();
   const remotes = useRemoteParticipants();
+  const mic = useTrackToggle({ source: Track.Source.Microphone });
+  const camera = useTrackToggle({ source: Track.Source.Camera });
   const tracks = useTracks(
     [
       { source: Track.Source.ScreenShare, withPlaceholder: false },
@@ -53,18 +58,28 @@ function MiniCall({ appointmentId, onLeaveRequest }: { appointmentId: number; on
 
   return (
     <div className="text-white">
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <p className="min-w-0 truncate text-xs font-semibold">
-          <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${reconnecting ? "bg-amber-400" : "bg-emerald-400"}`} />
-          {reconnecting ? "Reconnecting…" : other ? `In call with ${other}` : "In your video call"}
+      <div className="flex items-center gap-1 ps-3 pe-1 py-1">
+        <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-semibold">
+          <span
+            aria-hidden
+            className={cx("size-2 shrink-0 rounded-full", reconnecting ? "animate-pulse bg-warning-500" : "bg-success-500")}
+          />
+          <span className="min-w-0 truncate">
+            {reconnecting ? "Reconnecting…" : other ? `In call with ${other}` : "In your video call"}
+          </span>
         </p>
         <button
           type="button"
-          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? "Show video" : "Hide video"}
+          title={collapsed ? "Show video" : "Hide video"}
           aria-expanded={!collapsed}
-          className="shrink-0 rounded px-1.5 py-0.5 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+          onClick={() => setCollapsed((c) => !c)}
+          className={cx(
+            "inline-flex size-10 shrink-0 items-center justify-center rounded-field text-slate-300 transition-colors duration-150 hover:bg-white/10 hover:text-white",
+            focusRing,
+          )}
         >
-          {collapsed ? "Show video" : "Hide video"}
+          {collapsed ? <ChevronUp className="size-5" aria-hidden /> : <ChevronDown className="size-5" aria-hidden />}
         </button>
       </div>
       {!collapsed && (
@@ -79,21 +94,36 @@ function MiniCall({ appointmentId, onLeaveRequest }: { appointmentId: number; on
         </div>
       )}
       <div className="flex items-center gap-1.5 px-2 py-2">
-        <TrackToggle source={Track.Source.Microphone} aria-label="Microphone" className="lk-button px-2! py-1.5!" />
-        <TrackToggle source={Track.Source.Camera} aria-label="Camera" className="lk-button px-2! py-1.5!" />
+        <IconButton
+          label={mic.enabled ? "Mute" : "Unmute"}
+          variant="subtle"
+          disabled={mic.pending}
+          onClick={() => void mic.toggle()}
+        >
+          {mic.enabled ? <Mic aria-hidden /> : <MicOff aria-hidden />}
+        </IconButton>
+        <IconButton
+          label={camera.enabled ? "Turn camera off" : "Turn camera on"}
+          variant="subtle"
+          disabled={camera.pending}
+          onClick={() => void camera.toggle()}
+        >
+          {camera.enabled ? <Video aria-hidden /> : <VideoOff aria-hidden />}
+        </IconButton>
         <Link
           href={`/appointments/${appointmentId}/call`}
-          className="ml-auto rounded-md bg-white/10 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/20"
+          aria-label="Return to call"
+          title="Return to call"
+          className={cx(
+            "ms-auto inline-flex size-11 shrink-0 items-center justify-center rounded-field bg-white/10 text-white transition-colors duration-150 hover:bg-white/20",
+            focusRing,
+          )}
         >
-          Open call
+          <Maximize2 className="size-5" aria-hidden />
         </Link>
-        <button
-          type="button"
-          onClick={onLeaveRequest}
-          className="rounded-md bg-red-600 px-2.5 py-1.5 text-xs font-semibold hover:bg-red-700"
-        >
-          Leave
-        </button>
+        <IconButton label="Leave call" variant="danger" onClick={onLeaveRequest}>
+          <PhoneOff aria-hidden />
+        </IconButton>
       </div>
     </div>
   );
@@ -132,19 +162,11 @@ export default function CallDock({
       className={
         full
           ? "mx-auto w-full max-w-6xl space-y-3 px-4 pb-8 sm:px-6"
-          : "fixed bottom-4 left-4 z-40 w-60 overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl sm:w-80"
+          : "fixed bottom-(--float-bottom) left-4 z-(--z-fixed) w-60 overflow-hidden rounded-card border border-slate-700 bg-slate-900 shadow-overlay sm:w-80"
       }
     >
-      {full && deviceProblem && (
-        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-          {deviceProblem}
-        </p>
-      )}
-      {full && error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
-          {error}
-        </p>
-      )}
+      {full && deviceProblem && <Alert tone="warning">{deviceProblem}</Alert>}
+      {full && error && <Alert tone="error">{error}</Alert>}
       <LiveKitRoom
         token={token}
         serverUrl={serverUrl}
@@ -180,7 +202,7 @@ export default function CallDock({
           inert={!full}
           className={
             full
-              ? "h-[calc(100vh-11rem)] min-h-[480px] overflow-hidden rounded-2xl border border-slate-200"
+              ? "h-[calc(100dvh-var(--header-h)-7rem)] min-h-[360px] overflow-hidden rounded-card border border-line bg-slate-900 shadow-card"
               : "pointer-events-none invisible fixed top-0 left-[-200vw] h-[540px] w-[960px]"
           }
           onClickCapture={(e) => {
@@ -195,7 +217,11 @@ export default function CallDock({
           <CallConference appointmentId={appointmentId} />
         </div>
         {!full && <MiniCall appointmentId={appointmentId} onLeaveRequest={onLeaveRequest} />}
-        {!full && deviceProblem && <p className="px-3 pb-2 text-xs text-amber-300">{deviceProblem}</p>}
+        {!full && deviceProblem && (
+          <p role="status" className="px-3 pb-2 text-xs text-warning-200">
+            {deviceProblem}
+          </p>
+        )}
       </LiveKitRoom>
     </div>
   );

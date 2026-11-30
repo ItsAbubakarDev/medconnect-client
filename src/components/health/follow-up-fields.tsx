@@ -4,7 +4,7 @@ import { addDays, formatDate, formatTime } from "@/lib/format";
 import { FLEXIBILITY, QUICK_PICKS, STATUS_LABELS, TYPE_LABELS, windowLabel, windowOf } from "@/lib/follow-ups";
 import type { ConsultationType, FollowUp, FollowUpFee, FollowUpFlexibility } from "@/lib/types";
 
-import { Field, Input, Select } from "../ui";
+import { Checkbox, Field, Input, SegmentedControl, Select, cx, focusRing } from "../ui";
 
 export interface FollowUpDraft {
   on: boolean;
@@ -84,13 +84,13 @@ export function FollowUpFields({
 
   if (locked && existing) {
     return (
-      <fieldset className="rounded-xl border border-slate-200 p-4">
+      <fieldset className="rounded-card-sm border border-line bg-surface-tint p-4">
         <legend className="px-1 text-sm font-semibold text-ink">Recommended follow-up</legend>
         <p className="text-sm text-slate-700">
           {formatDate(existing.target_date)} ({windowLabel(existing)}) · {TYPE_LABELS[existing.consultation_type]} ·{" "}
           {existing.fee_label}
         </p>
-        <p className="mt-1 text-sm text-slate-600">Reason: {existing.reason}</p>
+        <p className="mt-1 break-words text-sm text-slate-600">Reason: {existing.reason}</p>
         <p className="mt-2 text-sm font-medium text-brand-800">
           {STATUS_LABELS[existing.status]}
           {existing.booked && ` for ${formatDate(existing.booked.date)} at ${formatTime(existing.booked.start_time)}`}. Changes
@@ -102,28 +102,20 @@ export function FollowUpFields({
 
   const w = draft.target ? windowOf(draft.target, draft.flexibility) : null;
   return (
-    <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4" disabled={disabled}>
+    <fieldset className="space-y-4 rounded-card-sm border border-line p-4" disabled={disabled}>
       <legend className="px-1 text-sm font-semibold text-ink">Recommend follow-up</legend>
-      <label className="flex cursor-pointer items-start gap-3">
-        <input
-          type="checkbox"
-          checked={draft.on}
-          onChange={(e) => (e.target.checked ? set({ on: true }) : existing ? onUntick() : set({ on: false }))}
-          className="mt-1 h-4 w-4 accent-brand-700"
-        />
-        <span>
-          <span className="block font-medium text-ink">Recommend a follow-up appointment</span>
-          <span className="block text-sm text-slate-600">
-            The patient is notified and can book it in one tap. No time is held on your calendar.
-          </span>
-        </span>
-      </label>
+      <Checkbox
+        label="Recommend a follow-up appointment"
+        hint="The patient is notified and can book it in one tap. No time is held on your calendar."
+        checked={draft.on}
+        onChange={(e) => (e.target.checked ? set({ on: true }) : existing ? onUntick() : set({ on: false }))}
+      />
 
       {draft.on && (
         <>
           <div>
-            <p className="mb-1.5 text-sm font-medium text-ink">When</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="mb-1.5 text-sm font-semibold text-ink">When</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Quick picks">
               {QUICK_PICKS.map((q) => {
                 const date = addDays(visitDate, q.days);
                 const active = draft.target === date;
@@ -133,7 +125,11 @@ export function FollowUpFields({
                     type="button"
                     aria-pressed={active}
                     onClick={() => set({ target: date })}
-                    className={`rounded-full border px-3 py-1 text-sm ${active ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 text-ink hover:bg-slate-50"}`}
+                    className={cx(
+                      "inline-flex min-h-9 items-center rounded-pill border px-3.5 text-sm font-medium transition-colors duration-150",
+                      focusRing,
+                      active ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
+                    )}
                   >
                     After {q.label}
                   </button>
@@ -171,27 +167,15 @@ export function FollowUpFields({
             </div>
           </div>
 
-          <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-ink">Consultation</legend>
-            <div className="inline-flex rounded-lg border border-slate-300 p-0.5">
-              {(["clinic", "online"] as const).map((t) => (
-                <label
-                  key={t}
-                  className={`cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-700 ${draft.type === t ? "bg-brand-700 text-white" : "text-ink hover:bg-slate-50"}`}
-                >
-                  <input
-                    type="radio"
-                    name="fu-type"
-                    value={t}
-                    checked={draft.type === t}
-                    onChange={() => set({ type: t })}
-                    className="sr-only"
-                  />
-                  {TYPE_LABELS[t]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <div>
+            <p className="mb-1.5 text-sm font-semibold text-ink">Consultation</p>
+            <SegmentedControl
+              label="Consultation type"
+              value={draft.type}
+              onChange={(t) => set({ type: t })}
+              options={(["clinic", "online"] as const).map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+            />
+          </div>
 
           <Field label="Reason (shown to the patient)" htmlFor="fu-reason" required hint={`${draft.reason.length}/200`}>
             <Input

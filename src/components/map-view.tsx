@@ -11,18 +11,33 @@ const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const PAKISTAN: [number, number] = [30.3753, 69.3451];
 
-const pinIcon = L.divIcon({
-  className: "",
-  html: '<div style="width:22px;height:22px;border-radius:9999px;background:#0f766e;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>',
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
-});
+/*
+ * Leaflet needs plain colour strings, so the pin colours are read from the design tokens in
+ * globals.css at runtime. The fallbacks are the same token values (brand-700, accent-600,
+ * surface), only used if a variable isn't emitted in the stylesheet.
+ */
+const TOKEN_FALLBACKS = { "--color-brand-700": "#0f766e", "--color-accent-600": "#ea580c", "--color-surface": "#ffffff" } as const;
+function token(name: keyof typeof TOKEN_FALLBACKS): string {
+  const value = typeof window !== "undefined" ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() : "";
+  return value || TOKEN_FALLBACKS[name];
+}
+
+function pinIcon() {
+  return L.divIcon({
+    className: "",
+    html: `<div style="width:22px;height:22px;border-radius:9999px;background:${token("--color-brand-700")};border:3px solid ${token("--color-surface")};box-shadow:0 1px 4px rgba(15,23,42,.4)"></div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+}
 
 function baseMap(el: HTMLDivElement, center: [number, number], zoom: number) {
   const map = L.map(el, { scrollWheelZoom: false }).setView(center, zoom);
   L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
   return map;
 }
+
+const FRAME = "relative isolate z-0 w-full overflow-hidden rounded-card border border-line";
 
 /** Drop (or drag) a pin: the clinic's place on the map. */
 export function PinPickerMap({
@@ -49,10 +64,11 @@ export function PinPickerMap({
     const start: [number, number] = lat !== null && lng !== null ? [lat, lng] : center ?? PAKISTAN;
     const map = baseMap(el.current, start, lat !== null ? 15 : center ? 12 : 5);
     mapRef.current = map;
+    const icon = pinIcon();
     const place = (p: L.LatLng) => {
       const rounded = (n: number) => Math.round(n * 1e6) / 1e6;
       if (!markerRef.current) {
-        markerRef.current = L.marker(p, { icon: pinIcon, draggable: true }).addTo(map);
+        markerRef.current = L.marker(p, { icon, draggable: true }).addTo(map);
         markerRef.current.on("dragend", () => {
           const at = markerRef.current!.getLatLng();
           changeRef.current(rounded(at.lat), rounded(at.lng));
@@ -61,7 +77,7 @@ export function PinPickerMap({
       changeRef.current(rounded(p.lat), rounded(p.lng));
     };
     if (lat !== null && lng !== null) {
-      markerRef.current = L.marker([lat, lng], { icon: pinIcon, draggable: true }).addTo(map);
+      markerRef.current = L.marker([lat, lng], { icon, draggable: true }).addTo(map);
       markerRef.current.on("dragend", () => {
         const at = markerRef.current!.getLatLng();
         changeRef.current(Math.round(at.lat * 1e6) / 1e6, Math.round(at.lng * 1e6) / 1e6);
@@ -81,7 +97,7 @@ export function PinPickerMap({
     if (center && mapRef.current && !markerRef.current) mapRef.current.setView(center, 12);
   }, [center]);
 
-  return <div ref={el} className="relative isolate z-0 h-72 w-full rounded-lg ring-1 ring-slate-200" role="application" aria-label="Map: click to drop the clinic's pin" />;
+  return <div ref={el} className={`${FRAME} h-full min-h-72`} role="application" aria-label="Map: click to drop the clinic's pin" />;
 }
 
 export interface MapPoint {
@@ -98,17 +114,19 @@ export function PointsMap({ points, you, height = "h-80" }: { points: MapPoint[]
   useEffect(() => {
     if (!el.current) return;
     const map = baseMap(el.current, points[0] ? [points[0].lat, points[0].lng] : you ?? PAKISTAN, points.length ? 13 : 5);
+    const ring = token("--color-surface");
+    const clinic = token("--color-brand-700");
     const bounds: L.LatLngExpression[] = [];
     for (const p of points) {
-      const marker = L.circleMarker([p.lat, p.lng], { radius: 9, color: "#ffffff", weight: 2, fillColor: "#0f766e", fillOpacity: 1 }).addTo(map);
+      const marker = L.circleMarker([p.lat, p.lng], { radius: 9, color: ring, weight: 2, fillColor: clinic, fillOpacity: 1 }).addTo(map);
       const safe = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
       marker.bindPopup(
-        `<strong>${safe(p.label)}</strong>${p.sub ? `<br>${safe(p.sub)}` : ""}${p.href ? `<br><a href="${safe(p.href)}">Open</a>` : ""}`,
+        `<strong>${safe(p.label)}</strong>${p.sub ? `<br>${safe(p.sub)}` : ""}${p.href ? `<br><a href="${safe(p.href)}">Open profile</a>` : ""}`,
       );
       bounds.push([p.lat, p.lng]);
     }
     if (you) {
-      L.circleMarker(you, { radius: 7, color: "#ffffff", weight: 2, fillColor: "#2563eb", fillOpacity: 1 }).addTo(map).bindPopup("You are here");
+      L.circleMarker(you, { radius: 7, color: ring, weight: 2, fillColor: token("--color-accent-600"), fillOpacity: 1 }).addTo(map).bindPopup("You are here");
       bounds.push(you);
     }
     if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 15 });
@@ -116,5 +134,5 @@ export function PointsMap({ points, you, height = "h-80" }: { points: MapPoint[]
       map.remove();
     };
   }, [points, you]);
-  return <div ref={el} className={`relative isolate z-0 ${height} w-full rounded-lg ring-1 ring-slate-200`} role="region" aria-label="Map of clinic locations" />;
+  return <div ref={el} className={`${FRAME} ${height}`} role="region" aria-label="Map of clinic locations" />;
 }

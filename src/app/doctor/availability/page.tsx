@@ -2,12 +2,34 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { AlertTriangle, ArrowRight, CalendarOff, CalendarPlus, Hourglass, Lock, Plus, Save, X } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RequireRole } from "@/components/require-role";
-import { Alert, Button, Card, Container, Field, Input, PageHeader, PageLoading, Select } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  Checkbox,
+  Container,
+  EmptyState,
+  ErrorState,
+  Field,
+  IconButton,
+  Input,
+  PageHeader,
+  PageLoading,
+  ScrollRow,
+  Select,
+  Skeleton,
+  SkeletonText,
+  Tabs,
+  cx,
+  focusRing,
+} from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { addDays, clinicToday, formatDate, formatDayShort, formatTime, WEEKDAYS } from "@/lib/format";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -44,7 +66,7 @@ const windowLabel = (days: number) => WINDOWS.find((w) => w.days === days)?.labe
 
 function BookingList({ bookings }: { bookings: ScheduleChanges["booked_outside_hours"] }) {
   return (
-    <ul className="mt-2 list-disc space-y-0.5 pl-5">
+    <ul className="mt-2 list-disc space-y-0.5 ps-5">
       {bookings.map((b) => (
         <li key={b.appointment_id}>
           {formatDate(b.date)}, {formatTime(b.start_time)} — {b.patient_name ?? "Patient"}
@@ -146,6 +168,7 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
     error?: string;
     until?: string;
   } | null>(null);
+  const [attempt, setAttempt] = useState(0); // bumped by "Try again" after a failed load
 
   const stateKey = JSON.stringify({
     days: days.map((d) => (d.on ? d.sessions : null)),
@@ -180,7 +203,7 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
     return () => {
       cancelled = true;
     };
-  }, [practice.id, practice.slot_duration_minutes]);
+  }, [practice.id, practice.slot_duration_minutes, attempt]);
 
   const updateDay = (i: number, change: (d: Day) => Day) => {
     setResult(null);
@@ -239,15 +262,44 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
     }
   }
 
-  if (!loaded) return <Card>Loading your hours…</Card>;
-  if (loaded.error) return <Alert tone="error">{loaded.error}</Alert>;
+  if (!loaded) {
+    return (
+      <Card>
+        <div role="status" aria-label="Loading your hours">
+          <Skeleton className="h-5 w-32" />
+          <SkeletonText lines={2} className="mt-3" />
+          <div className="mt-5 space-y-3 rounded-card-sm border border-line p-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="h-5 w-28" />
+                <Skeleton className="h-11 w-32" />
+                <Skeleton className="h-11 w-32" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </Card>
+    );
+  }
+  if (loaded.error) {
+    return (
+      <ErrorState
+        title="Your hours couldn't be loaded"
+        message={loaded.error}
+        onRetry={() => {
+          setLoaded(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  }
 
   return (
-    <Card>
+    <Card as="section">
       <form onSubmit={submit}>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-ink">Weekly hours</h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-h3">Weekly hours</h2>
             <p className="mt-1 text-sm text-slate-600">
               Set your week once. Patients can book these hours automatically, always {windowLabel(windowDays)} ahead — no extra
               steps.
@@ -259,7 +311,7 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
               </p>
             )}
           </div>
-          <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-3">
+          <div className="grid w-full gap-3 sm:grid-cols-3 lg:w-auto">
             <Field label="Each appointment" htmlFor="duration">
               <Select
                 id="duration"
@@ -312,28 +364,26 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
           </div>
         </div>
 
-        <ul className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200">
+        <ul className="mt-5 divide-y divide-line rounded-card-sm border border-line">
           {days.map((day, i) => (
-            <li key={WEEKDAYS[i]} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start">
-              <label className="flex w-36 shrink-0 items-center gap-3 pt-2 font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 accent-brand-700"
-                  checked={day.on}
-                  onChange={(e) => updateDay(i, (d) => ({ ...d, on: e.target.checked }))}
-                />
-                {WEEKDAYS[i]}
-              </label>
+            <li key={WEEKDAYS[i]} className="flex flex-col gap-2 px-4 py-2 sm:flex-row sm:items-start sm:gap-3">
+              <Checkbox
+                label={WEEKDAYS[i]}
+                className="w-36 shrink-0"
+                checked={day.on}
+                onChange={(e) => updateDay(i, (d) => ({ ...d, on: e.target.checked }))}
+              />
               {day.on ? (
-                <div className="flex flex-1 flex-col gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-2 pb-2 sm:pt-1.5">
                   {day.sessions.map((s, k) => (
-                    <div key={k} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <div className="w-[7.75rem] sm:w-36">
+                    <div key={k} className="flex flex-wrap items-center gap-2">
+                      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-none">
                         <Input
                           type="time"
                           step={300}
                           aria-label={`${WEEKDAYS[i]} session ${k + 1} start`}
                           value={s.start}
+                          className="w-full min-w-0 sm:w-36"
                           onChange={(e) =>
                             updateDay(i, (d) => ({
                               ...d,
@@ -341,14 +391,13 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
                             }))
                           }
                         />
-                      </div>
-                      <span className="text-slate-500">to</span>
-                      <div className="w-[7.75rem] sm:w-36">
+                        <span className="text-center text-sm text-slate-500">to</span>
                         <Input
                           type="time"
                           step={300}
                           aria-label={`${WEEKDAYS[i]} session ${k + 1} end`}
                           value={s.end}
+                          className="w-full min-w-0 sm:w-36"
                           onChange={(e) =>
                             updateDay(i, (d) => ({
                               ...d,
@@ -358,11 +407,10 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
                         />
                       </div>
                       {day.sessions.length > 1 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
+                        <IconButton
+                          label={`Remove ${WEEKDAYS[i]} session ${k + 1}`}
                           size="sm"
-                          aria-label={`Remove ${WEEKDAYS[i]} session ${k + 1}`}
+                          className="text-slate-500"
                           onClick={() =>
                             updateDay(i, (d) => ({
                               ...d,
@@ -370,8 +418,8 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
                             }))
                           }
                         >
-                          Remove
-                        </Button>
+                          <X aria-hidden />
+                        </IconButton>
                       )}
                     </div>
                   ))}
@@ -380,6 +428,8 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="-ms-3"
+                      icon={<Plus aria-hidden />}
                       onClick={() =>
                         updateDay(i, (d) => {
                           const last = d.sessions[d.sessions.length - 1];
@@ -399,12 +449,12 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
                         })
                       }
                     >
-                      + Add another session
+                      Add another session
                     </Button>
                   </div>
                 </div>
               ) : (
-                <p className="pt-2 text-slate-500">Closed</p>
+                <p className="pb-2 text-sm text-slate-500 sm:pt-3">Closed</p>
               )}
             </li>
           ))}
@@ -423,11 +473,16 @@ function WeeklyHours({ onSaved, practice }: { onSaved: () => void; practice: Pra
           </Button>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
-          <Button type="submit" disabled={!dirty || saving || problem !== null}>
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-5">
+          <Button type="submit" loading={saving} disabled={!dirty || problem !== null} icon={<Save aria-hidden />}>
             {saving ? "Saving…" : "Save hours"}
           </Button>
-          {dirty && !problem && <span className="text-sm text-amber-700">You have unsaved changes.</span>}
+          {dirty && !problem && (
+            <span className="inline-flex items-center gap-1.5 text-sm text-warning-700">
+              <AlertTriangle className="size-4" aria-hidden />
+              You have unsaved changes.
+            </span>
+          )}
           {!dirty && openDays === 0 && <span className="text-sm text-slate-600">Tick the days you work to get started.</span>}
         </div>
         {problem && dirty && (
@@ -514,7 +569,26 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
   }, [data]);
   const offByDate = useMemo(() => new Map((data?.daysOff ?? []).map((d) => [d.date, d])), [data]);
 
-  if (!data) return <Card>Loading your times…</Card>;
+  if (!data) {
+    return (
+      <Card>
+        <div role="status" aria-label="Loading your times">
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="mt-3 h-4 w-80 max-w-full" />
+          <div className="mt-4 flex gap-3 overflow-hidden">
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <Skeleton key={i} className="h-20 w-20 shrink-0 rounded-card-sm" />
+            ))}
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <Skeleton key={i} className="h-14 rounded-card-sm" />
+            ))}
+          </div>
+        </div>
+      </Card>
+    );
+  }
   const active = day && dates.includes(day) ? day : dates[0];
   const slots = byDate.get(active) ?? [];
   const off = offByDate.get(active);
@@ -564,18 +638,27 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
   };
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">Your times — next 2 weeks</h2>
+    <Card as="section">
+      <h2 className="text-h3">Your times — next 2 weeks</h2>
       <p className="mt-1 text-sm text-slate-600">
         Tap a free time to close it (running late, a meeting). Tap a closed time to open it again.
       </p>
       {data.error && (
         <div className="mt-4">
-          <Alert tone="error">{data.error}</Alert>
+          <Alert
+            tone="error"
+            action={
+              <Button variant="secondary" size="sm" onClick={onChanged}>
+                Try again
+              </Button>
+            }
+          >
+            {data.error}
+          </Alert>
         </div>
       )}
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Day">
+      <ScrollRow className="mt-4" label="Choose a day" gap="gap-2">
         {dates.map((date) => {
           const { weekday, day: dayLabel } = formatDayShort(date);
           const c = counts(date);
@@ -585,38 +668,46 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
             <button
               key={date}
               type="button"
-              role="tab"
-              aria-selected={selected}
+              aria-pressed={selected}
               onClick={() => {
                 setDay(date);
                 setNotice(null);
                 setChanges(null);
               }}
-              className={`w-20 shrink-0 rounded-lg border px-2 py-2 text-center text-sm ${selected ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-ink hover:bg-slate-50"}`}
+              className={cx(
+                "w-20 shrink-0 rounded-card-sm border px-2 py-2 text-center text-sm transition-colors duration-150",
+                selected ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
+                focusRing,
+              )}
             >
               <span className="block font-semibold">{weekday}</span>
               <span className="block">{dayLabel}</span>
-              <span className={`mt-1 block text-xs ${selected ? "text-brand-100" : "text-slate-500"}`}>
+              <span className={cx("mt-1 block text-xs", selected ? "text-brand-100" : "text-slate-500")}>
                 {isOff ? "Day off" : c.booked ? `${c.booked} booked` : c.open ? `${c.open} free` : "—"}
               </span>
             </button>
           );
         })}
-      </div>
+      </ScrollRow>
 
       <div className="mt-5">
         {off ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-            <p className="text-ink">
-              <span className="font-semibold">Day off</span>
-              {off.reason ? ` — ${off.reason}` : ""}. Patients can&apos;t book {formatDate(active)}.
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card-sm border border-line bg-surface-tint px-4 py-3">
+            <p className="flex min-w-0 items-start gap-2 text-ink">
+              <CalendarOff className="mt-0.5 size-5 shrink-0 text-slate-500" aria-hidden />
+              <span>
+                <span className="font-semibold">Day off</span>
+                {off.reason ? ` — ${off.reason}` : ""}. Patients can&apos;t book {formatDate(active)}.
+              </span>
             </p>
-            <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => setAsking("work")}>
+            <Button variant="secondary" size="sm" loading={busy === "day"} disabled={busy !== null} onClick={() => setAsking("work")}>
               {busy === "day" ? "Opening…" : "Work this day after all"}
             </Button>
           </div>
         ) : slots.length === 0 ? (
-          <p className="text-slate-600">{emptyDayMessage(active, data.schedule)}</p>
+          <EmptyState compact illustration="calendar" title="No times on this day">
+            {emptyDayMessage(active, data.schedule)}
+          </EmptyState>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
@@ -625,7 +716,7 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
                 const place = places.size > 1 ? places.get(s.practice_id) : undefined;
                 const breakAfter = s.break_minutes > 0 && (
                   <span
-                    className="mt-1 block rounded-md border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-center text-xs text-slate-500"
+                    className="mt-1 block rounded-field border border-dashed border-line-strong bg-surface-tint px-2 py-0.5 text-center text-xs text-slate-500"
                     title={`Break from ${formatTime(s.end_time)}`}
                   >
                     Break · {s.break_minutes} min
@@ -636,10 +727,13 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
                   return (
                     <div key={s.id}>
                       <div
-                        className="rounded-lg border border-dashed border-amber-500 bg-amber-50 px-2 py-2 text-sm text-amber-900"
+                        className="min-h-11 rounded-card-sm border border-dashed border-warning-500 bg-warning-50 px-2 py-2 text-sm text-warning-800"
                         title="A patient asked to move their appointment to this time. Answer it from your appointments."
                       >
-                        <span className="block font-semibold">{label}</span>
+                        <span className="flex items-center gap-1 font-semibold">
+                          <Hourglass className="size-3.5 shrink-0" aria-hidden />
+                          {label}
+                        </span>
                         <span className="block truncate text-xs">Requested · {s.appointment.patient_name ?? "Patient"}</span>
                       </div>
                       {breakAfter}
@@ -649,10 +743,13 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
                 if (s.state === "booked") {
                   return (
                     <div key={s.id}>
-                      <div className="rounded-lg border border-brand-700 bg-brand-700 px-2 py-2 text-sm text-white">
-                        <span className="block font-semibold">{label}</span>
-                        <span className="block truncate text-xs text-brand-100">{s.appointment?.patient_name ?? "Booked"}</span>
-                        {place && <span className="block truncate text-[11px] text-brand-100">{place}</span>}
+                      <div className="min-h-11 rounded-card-sm border border-brand-700 bg-brand-700 px-2 py-2 text-sm text-white">
+                        <span className="flex items-center gap-1 font-semibold">
+                          <Lock className="size-3.5 shrink-0" aria-hidden />
+                          {label}
+                        </span>
+                        <span className="block truncate text-xs text-brand-100">Booked · {s.appointment?.patient_name ?? "Patient"}</span>
+                        {place && <span className="block truncate text-xs text-brand-100">{place}</span>}
                       </div>
                       {breakAfter}
                     </div>
@@ -666,13 +763,17 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
                       disabled={s.started || busy !== null}
                       aria-label={`${label} ${closed ? "closed, tap to open" : "free, tap to close"}`}
                       onClick={() => toggle(s)}
-                      className={`w-full rounded-lg border px-2 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${closed ? "border-slate-200 bg-slate-100 text-slate-500" : "border-slate-300 bg-white text-ink hover:border-brand-700"}`}
+                      className={cx(
+                        "min-h-11 w-full rounded-card-sm border px-2 py-2 text-left text-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+                        closed ? "border-line bg-slate-100 text-slate-500" : "border-line-strong bg-surface text-ink hover:border-brand-500 hover:bg-brand-50",
+                        focusRing,
+                      )}
                     >
-                      <span className={`block font-semibold ${closed ? "line-through" : ""}`}>{label}</span>
+                      <span className={cx("block font-semibold", closed && "line-through")}>{label}</span>
                       <span className="block text-xs">
                         {busy === s.id ? "Saving…" : s.started ? "Passed" : closed ? "Closed" : "Free"}
                       </span>
-                      {place && <span className="block truncate text-[11px] text-slate-500">{place}</span>}
+                      {place && <span className="block truncate text-xs text-slate-500">{place}</span>}
                     </button>
                     {breakAfter}
                   </div>
@@ -680,8 +781,11 @@ function MyTimes({ version, onChanged, places }: { version: number; onChanged: (
               })}
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-slate-500">Booked times are in teal. To change one, use the dashboard.</p>
-              <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => setAsking("off")}>
+              <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                <Lock className="size-3.5 shrink-0" aria-hidden />
+                Booked times show a lock. To change one, use the dashboard.
+              </p>
+              <Button variant="secondary" size="sm" icon={<CalendarOff aria-hidden />} loading={busy === "day"} disabled={busy !== null} onClick={() => setAsking("off")}>
                 {busy === "day" ? "Closing…" : "Take this day off"}
               </Button>
             </div>
@@ -790,6 +894,7 @@ function DaysOff({ version, onChanged }: { version: number; onChanged: () => voi
       cancelled = true;
     };
   }, [version]);
+  const loading = days === null && !error;
 
   async function add() {
     setSaving("add");
@@ -850,8 +955,8 @@ function DaysOff({ version, onChanged }: { version: number; onChanged: () => voi
   const ranges = toRanges(days ?? []);
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">Days off</h2>
+    <Card as="section">
+      <h2 className="text-h3">Days off</h2>
       <p className="mt-1 text-sm text-slate-600">
         A holiday, a conference, a week away. Free times on those days close straight away. Booked appointments are kept, and
         you&apos;ll be told about them.
@@ -861,7 +966,7 @@ function DaysOff({ version, onChanged }: { version: number; onChanged: () => voi
           e.preventDefault();
           setAsking({ type: "add" });
         }}
-        className="mt-4 grid gap-4 sm:grid-cols-[170px_170px_1fr_auto] sm:items-end"
+        className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[10.5rem_10.5rem_1fr_auto] lg:items-end"
       >
         <Field label="From" htmlFor="off-from">
           <Input
@@ -891,22 +996,43 @@ function DaysOff({ version, onChanged }: { version: number; onChanged: () => voi
             onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
           />
         </Field>
-        <Button type="submit" variant="secondary" disabled={saving !== null}>
+        <Button
+          type="submit"
+          variant="secondary"
+          icon={<CalendarPlus aria-hidden />}
+          loading={saving === "add"}
+          disabled={saving !== null}
+          className="justify-self-start sm:col-span-2 lg:col-span-1"
+        >
           {saving === "add" ? "Adding…" : "Add days off"}
         </Button>
       </form>
 
+      {loading && (
+        <div className="mt-5 space-y-3 rounded-card-sm border border-line p-4" role="status" aria-label="Loading days off">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-center justify-between gap-4">
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-48 max-w-full" />
+                <Skeleton className="h-3.5 w-32" />
+              </div>
+              <Skeleton className="h-10 w-20" />
+            </div>
+          ))}
+        </div>
+      )}
       {days && ranges.length > 0 && (
-        <ul className="mt-5 divide-y divide-slate-200 rounded-lg border border-slate-200">
+        <ul className="mt-5 divide-y divide-line rounded-card-sm border border-line">
           {ranges.map((r) => (
             <li key={r.from} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="font-semibold text-ink">{rangeLabel(r.from, r.to)}</p>
-                {r.reason && <p className="text-sm text-slate-600">{r.reason}</p>}
+                {r.reason && <p className="break-words text-sm text-slate-600">{r.reason}</p>}
               </div>
               <Button
                 variant="danger"
                 size="sm"
+                loading={saving === r.from}
                 disabled={saving !== null}
                 onClick={() => setAsking({ type: "remove", range: r })}
               >
@@ -916,11 +1042,26 @@ function DaysOff({ version, onChanged }: { version: number; onChanged: () => voi
           ))}
         </ul>
       )}
-      {days && ranges.length === 0 && <p className="mt-4 text-sm text-slate-500">No days off coming up.</p>}
+      {days && ranges.length === 0 && (
+        <EmptyState compact illustration={null} title="No days off coming up" className="mt-5">
+          Add a day or a whole holiday above.
+        </EmptyState>
+      )}
 
       {error && (
         <div className="mt-4">
-          <Alert tone="error">{error}</Alert>
+          <Alert
+            tone="error"
+            action={
+              days === null ? (
+                <Button variant="secondary" size="sm" onClick={onChanged}>
+                  Try again
+                </Button>
+              ) : undefined
+            }
+          >
+            {error}
+          </Alert>
         </div>
       )}
       {changes && (
@@ -1004,25 +1145,36 @@ function AvailabilityPage() {
   const places = useMemo(() => new Map((practices ?? []).map((p) => [p.id, placeName(p)])), [practices]);
 
   return (
-    <Container className="max-w-5xl py-10">
-      <PageHeader title="Availability" subtitle="Set each place's week once. Bookable times look after themselves." />
-      {error && <Alert tone="error">{error}</Alert>}
+    <Container className="max-w-5xl py-8 lg:py-10">
+      <PageHeader eyebrow="Doctor dashboard" title="Availability" subtitle="Set each place's week once. Bookable times look after themselves." />
+      {error && (
+        <div className="mt-6">
+          <Alert tone="error">{error}</Alert>
+        </div>
+      )}
       <div className="mt-6 space-y-6">
         {practices && practices.length === 0 && (
-          <Card>
-            <p className="text-slate-700">First add where you see patients — a clinic, a hospital, or online consultations.</p>
-            <Link href="/doctor/practices" className="mt-3 inline-block font-semibold text-brand-700 hover:underline">Go to Clinics &amp; fees →</Link>
-          </Card>
+          <EmptyState
+            title="First add where you see patients"
+            illustration="hospital"
+            action={
+              <ButtonLink href="/doctor/practices" trailingIcon={<ArrowRight aria-hidden />}>
+                Go to Clinics &amp; fees
+              </ButtonLink>
+            }
+          >
+            A clinic, a hospital, or online consultations — then set the hours for each.
+          </EmptyState>
         )}
         {practices && practices.length > 1 && (
-          <div role="tablist" aria-label="Whose hours" className="flex flex-wrap gap-2">
-            {practices.map((p) => (
-              <button key={p.id} type="button" role="tab" aria-selected={p.id === chosen} onClick={() => setChosen(p.id)}
-                className={`rounded-full px-4 py-2 text-sm font-semibold ${p.id === chosen ? "bg-brand-700 text-white" : "border border-slate-300 bg-white text-ink hover:bg-slate-50"}`}>
-                {placeName(p)}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            variant="pills"
+            label="Whose hours"
+            idBase="availability-place"
+            items={practices.map((p) => ({ key: String(p.id), label: placeName(p) }))}
+            value={String(chosen)}
+            onChange={(k) => setChosen(Number(k))}
+          />
         )}
         {practice && (
           <>

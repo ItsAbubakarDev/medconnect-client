@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { dashboardPath, useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 
-import { Button, ButtonLink, Container, PageLoading } from "./ui";
+import { Button, ButtonLink, Container, EmptyState, PageLoading } from "./ui";
 
 /**
  * Client-side gate for signed-in pages (the API enforces the same rules). An account holding
@@ -47,32 +47,48 @@ export function RequireRole({
 
   if (assistantBlocked) {
     return (
-      <Container className="py-16 text-center">
-        <h1 className="text-xl font-semibold text-ink">Only the doctor can open this page</h1>
-        <p className="mt-2 text-slate-600">
+      <Container className="py-16">
+        <EmptyState
+          illustration="shield"
+          title="Only the doctor can open this page"
+          action={
+            <>
+              <ButtonLink href="/doctor">Go to the appointments</ButtonLink>
+              {session.roles.includes("doctor") && (
+                <Button variant="secondary" onClick={() => setView("doctor")}>
+                  Switch to my doctor account
+                </Button>
+              )}
+            </>
+          }
+        >
           You&apos;re working as {session.assistantFor?.doctor_name ?? "a doctor"}&apos;s assistant.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink href="/doctor">Go to the appointments</ButtonLink>
-          {session.roles.includes("doctor") && <Button variant="secondary" onClick={() => setView("doctor")}>Switch to my doctor account</Button>}
-        </div>
+        </EmptyState>
       </Container>
     );
   }
 
   if (role && session.role !== role && !assistantHere) {
     return (
-      <Container className="py-16 text-center">
-        <h1 className="text-xl font-semibold text-ink">This page is for {role}s</h1>
-        <p className="mt-2 text-slate-600">
+      <Container className="py-16">
+        <EmptyState
+          illustration="shield"
+          title={`This page is for ${role}s`}
+          action={
+            <>
+              <ButtonLink href={dashboardPath(session.view)}>Go to my dashboard</ButtonLink>
+              {role === "doctor" && (
+                <ButtonLink href="/account" variant="secondary">
+                  My account
+                </ButtonLink>
+              )}
+            </>
+          }
+        >
           {role === "doctor"
             ? "Your account isn't a doctor account yet. You can add the doctor role from your account page."
             : `You are signed in as a ${session.role}.`}
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink href={dashboardPath(session.view)}>Go to my dashboard</ButtonLink>
-          {role === "doctor" && <ButtonLink href="/account" variant="secondary">My account</ButtonLink>}
-        </div>
+        </EmptyState>
       </Container>
     );
   }

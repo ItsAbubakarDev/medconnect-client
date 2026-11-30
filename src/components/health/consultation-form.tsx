@@ -1,5 +1,6 @@
 "use client";
 
+import { Paperclip, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
@@ -10,7 +11,7 @@ import type { Consultation, FollowUp, OwnConsultation } from "@/lib/types";
 import { ConfirmDialog } from "../confirm-dialog";
 import { bodyOf, draftOf, draftProblem, FollowUpFields } from "./follow-up-fields";
 import type { FollowUpDraft } from "./follow-up-fields";
-import { Alert, Button, Card, Field, Input, Textarea } from "../ui";
+import { Alert, Button, Card, Field, Input, Textarea, buttonClass, cx } from "../ui";
 
 type Med = { key: number; id: number | null; name: string; dosage: string; frequency: string; instructions: string };
 
@@ -162,8 +163,8 @@ export function ConsultationForm({
   }
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold text-ink">{existing ? "Consultation record" : "Write the consultation record"}</h2>
+    <Card as="section">
+      <h2 className="text-h4 text-ink">{existing ? "Consultation record" : "Write the consultation record"}</h2>
       <p className="mt-1 text-sm text-slate-600">
         It goes into the patient&apos;s medical history with your name and the visit date. Prescribed medicines appear in their
         current medications.
@@ -181,12 +182,12 @@ export function ConsultationForm({
         </Field>
 
         <fieldset className="space-y-3">
-          <legend className="text-sm font-medium text-ink">Prescribed medicines</legend>
+          <legend className="text-sm font-semibold text-ink">Prescribed medicines</legend>
           {meds.length === 0 && <p className="text-sm text-slate-500">None.</p>}
           {meds.map((m, i) => (
             <div
               key={m.key}
-              className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end"
+              className="grid gap-3 rounded-card-sm border border-line bg-surface-tint/60 p-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end"
             >
               <Field label={`Medicine ${i + 1}`} htmlFor={`m-name-${m.key}`}>
                 <Input
@@ -217,13 +218,14 @@ export function ConsultationForm({
               </Field>
               <Button
                 variant="ghost"
+                icon={<Trash2 aria-hidden />}
                 onClick={() => setMeds((list) => list.filter((x) => x.key !== m.key))}
                 aria-label={`Remove medicine ${i + 1}`}
               >
                 Remove
               </Button>
               <div className="sm:col-span-4">
-                <Field label="Instructions (optional)" htmlFor={`m-ins-${m.key}`}>
+                <Field label="Instructions" htmlFor={`m-ins-${m.key}`} optional>
                   <Input
                     id={`m-ins-${m.key}`}
                     maxLength={1000}
@@ -236,16 +238,16 @@ export function ConsultationForm({
             </div>
           ))}
           {meds.length < 30 && (
-            <Button variant="secondary" size="sm" onClick={() => setMeds((list) => [...list, blankMed()])}>
-              + Add medicine
+            <Button variant="secondary" size="sm" icon={<Plus aria-hidden />} onClick={() => setMeds((list) => [...list, blankMed()])}>
+              Add medicine
             </Button>
           )}
         </fieldset>
 
-        <Field label="Notes (optional)" htmlFor="c-notes">
+        <Field label="Notes" htmlFor="c-notes" optional>
           <Textarea id="c-notes" rows={3} maxLength={10000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
-        <Field label="Follow-up advice (optional)" htmlFor="c-follow">
+        <Field label="Follow-up advice" htmlFor="c-follow" optional>
           <Textarea
             id="c-follow"
             rows={2}
@@ -266,12 +268,14 @@ export function ConsultationForm({
         />
 
         <div className="space-y-2">
-          <p className="text-sm font-medium text-ink">Prescription file (optional)</p>
+          <p className="text-sm font-semibold text-ink">
+            Prescription file <span className="font-normal text-slate-500">(optional)</span>
+          </p>
           {existing?.prescription && (
-            <ul className="space-y-1">
+            <ul className="divide-y divide-line rounded-card-sm border border-line">
               {existing.prescription.files.map((f) => (
-                <li key={f.id} className="flex items-center justify-between gap-2 text-sm text-slate-700">
-                  <span className="truncate">{f.original_filename}</span>
+                <li key={f.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm text-slate-700">
+                  <span className="min-w-0 truncate">{f.original_filename}</span>
                   <Button variant="ghost" size="sm" onClick={() => setRemoving({ id: f.id, name: f.original_filename })}>
                     Remove
                   </Button>
@@ -279,8 +283,14 @@ export function ConsultationForm({
               ))}
             </ul>
           )}
-          <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-ink hover:bg-slate-50">
-            {file ? file.name : existing?.prescription ? "Attach another file" : "Attach a prescription (PDF or photo)"}
+          <label
+            className={cx(
+              buttonClass("secondary", "md", "max-w-full cursor-pointer"),
+              "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600",
+            )}
+          >
+            <Paperclip aria-hidden />
+            <span className="truncate">{file ? file.name : existing?.prescription ? "Attach another file" : "Attach a prescription (PDF or photo)"}</span>
             <input
               type="file"
               accept="application/pdf,image/png,image/jpeg,image/webp"
@@ -291,7 +301,7 @@ export function ConsultationForm({
         </div>
 
         {message && <Alert tone={message.tone}>{message.text}</Alert>}
-        <Button type="submit" disabled={saving || !diagnosis.trim()}>
+        <Button type="submit" loading={saving} disabled={!diagnosis.trim()}>
           {saving ? "Saving…" : existing ? "Save changes" : "Save to patient's history"}
         </Button>
       </form>

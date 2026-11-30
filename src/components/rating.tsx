@@ -152,7 +152,7 @@ export function StarPicker({
   );
 }
 
-export function VerifiedBadge() {
+export function VerifiedVisitBadge() {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
       <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
@@ -169,7 +169,7 @@ export function ReviewItem({ review, doctorName, actions }: { review: PublicRevi
     <article className="py-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-semibold text-ink">{review.reviewer_name}</span>
-        <VerifiedBadge />
+        <VerifiedVisitBadge />
         <Stars value={review.rating} size={14} />
         <span className="text-sm text-slate-500">Visit on {formatDate(review.visit_date)}</span>
       </div>

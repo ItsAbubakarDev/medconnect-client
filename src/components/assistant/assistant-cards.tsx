@@ -1,12 +1,17 @@
 "use client";
 
+import { CalendarCheck, CalendarClock, CalendarX, Check, Clock, MapPin, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
+import { DoctorPhoto } from "@/components/doctor-card";
+import { RatingBadge } from "@/components/rating";
+import { TypeBadge } from "@/components/status-badge";
+import { Alert, Badge, Button, Card, cx, focusRing } from "@/components/ui";
+import type { BadgeTone } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { formatDate, formatDayShort, formatFee, formatTime } from "@/lib/format";
-import type { AssistantCard, AssistantDoctorCard, AssistantProposal } from "@/lib/types";
+import type { AssistantCard, AssistantDoctorCard, AssistantProposal, ProposalKind, ProposalStatus } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
 
 /** "Sat 14 Nov, 11:00 AM" from an ISO date and "HH:MM". */
@@ -17,10 +22,9 @@ function when(date: string, time: string): string {
 
 export function EmergencyCard() {
   return (
-    <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
-      <p className="font-semibold">If this might be an emergency, call 1122 now</p>
-      <p className="mt-0.5">or go to the nearest emergency department. Don&apos;t wait for an appointment.</p>
-    </div>
+    <Alert tone="error" title="If this might be an emergency, call 1122 now">
+      or go to the nearest emergency department. Don&apos;t wait for an appointment.
+    </Alert>
   );
 }
 
@@ -28,19 +32,34 @@ function DoctorItem({ d, onOpen }: { d: AssistantDoctorCard; onOpen: () => void 
   const fee = formatFee(d.consultation_fee);
   const place = [d.area, d.city].filter(Boolean).join(", ");
   return (
-    <li className="rounded-lg border border-slate-200 bg-white p-3">
-      <Link href={`/doctors/${d.id}`} onClick={onOpen} className="font-semibold text-ink hover:text-brand-700">
-        {d.full_name ?? "Doctor"}
-      </Link>
-      <p className="text-xs font-medium text-brand-700">{d.specialty}</p>
-      <p className="mt-1 text-xs text-slate-600">
-        {[fee, place || null, d.offers_online ? "Video consultation" : null].filter(Boolean).join(" · ")}
-      </p>
-      <p className="mt-0.5 text-xs text-slate-600">
-        {d.rating_average !== null ? `★ ${d.rating_average.toFixed(1)} (${d.review_count})` : "New, no reviews yet"}
-        {d.next_available && ` · Next free: ${when(d.next_available.date, d.next_available.start_time)}`}
-      </p>
-    </li>
+    <Card as="li" padding="sm" className="flex gap-3">
+      <DoctorPhoto doctor={d} />
+      <div className="min-w-0 flex-1">
+        <Link href={`/doctors/${d.id}`} onClick={onOpen} className={cx("font-semibold text-ink hover:text-brand-700 hover:underline", focusRing)}>
+          {d.full_name ?? "Doctor"}
+        </Link>
+        {d.specialty && <p className="text-sm font-medium text-brand-700">{d.specialty}</p>}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <RatingBadge average={d.rating_average} count={d.review_count} />
+          {d.offers_online && <TypeBadge type="video" />}
+        </div>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
+          {fee && <span className="font-semibold text-ink">{fee}</span>}
+          {place && (
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <MapPin className="size-3.5 shrink-0 text-slate-500" aria-hidden />
+              <span className="truncate">{place}</span>
+            </span>
+          )}
+        </p>
+        {d.next_available && (
+          <p className="mt-1 inline-flex items-center gap-1 text-sm text-success-700">
+            <Clock className="size-3.5 shrink-0" aria-hidden />
+            Next free: {when(d.next_available.date, d.next_available.start_time)}
+          </p>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -64,22 +83,26 @@ export function TimesCard({
   onPick: (text: string) => void;
 }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3">
-      <p className="text-xs font-semibold text-slate-600">Free times with {card.doctor_name ?? "the doctor"}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+    <Card padding="sm">
+      <p className="text-sm font-semibold text-ink">Free times with {card.doctor_name ?? "the doctor"}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
         {card.items.map((t) => (
           <button
             key={t.slot_id}
             type="button"
             disabled={disabled}
             onClick={() => onPick(`I'd like ${when(t.date, t.start_time)} with ${card.doctor_name ?? "this doctor"}.`)}
-            className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-ink hover:border-brand-700 hover:bg-brand-50 disabled:opacity-50"
+            className={cx(
+              "inline-flex min-h-10 items-center gap-1.5 rounded-pill border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink transition-colors duration-150 hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50",
+              focusRing,
+            )}
           >
+            <Clock className="size-4 text-brand-700" aria-hidden />
             {when(t.date, t.start_time)}
           </button>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -95,19 +118,19 @@ export function HistoryAccessCard({
 }) {
   const whose = personName ? `${personName}'s` : "your";
   if (allowed) {
-    return (
-      <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-        The assistant can now read {whose} health record. Ask your question again.
-      </p>
-    );
+    return <Alert tone="success">The assistant can now read {whose} health record. Ask your question again.</Alert>;
   }
   return (
-    <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900">
-      <p>To answer that, the assistant needs to read {whose} health record (never the items marked private).</p>
-      <Button size="sm" className="mt-2" onClick={onAllow}>
-        Allow access…
-      </Button>
-    </div>
+    <Alert
+      tone="info"
+      action={
+        <Button size="sm" onClick={onAllow}>
+          Allow access…
+        </Button>
+      }
+    >
+      To answer that, the assistant needs to read {whose} health record (never the items marked private).
+    </Alert>
   );
 }
 
@@ -166,6 +189,18 @@ function proposalText(p: AssistantProposal) {
   };
 }
 
+const KIND: Record<ProposalKind, { label: string; tone: BadgeTone; Icon: typeof CalendarCheck }> = {
+  book: { label: "Booking", tone: "brand", Icon: CalendarCheck },
+  cancel: { label: "Cancellation", tone: "danger", Icon: CalendarX },
+  reschedule: { label: "New time", tone: "info", Icon: CalendarClock },
+};
+
+const STATUS: Record<Exclude<ProposalStatus, "pending">, { label: string; tone: BadgeTone }> = {
+  done: { label: "Done", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+  dismissed: { label: "Not done", tone: "neutral" },
+};
+
 /** A booking, cancellation or move the assistant prepared: nothing happens until the patient presses it. */
 export function ProposalCard({
   proposal,
@@ -180,6 +215,8 @@ export function ProposalCard({
   if (!proposal) return null;
   const text = proposalText(proposal);
   const expired = proposal.status === "pending" && now !== null && Date.parse(proposal.expires_at) <= now;
+  const kind = KIND[proposal.kind];
+  const lines = text.lines.filter(Boolean);
 
   async function act(action: "confirm" | "dismiss") {
     if (busy) return;
@@ -195,43 +232,54 @@ export function ProposalCard({
   }
 
   return (
-    <div className="rounded-lg border-2 border-brand-200 bg-white p-3 text-sm" data-testid="proposal-card">
-      <p className="font-semibold text-ink">{text.title}</p>
+    <div data-testid="proposal-card">
+      <Card padding="sm" className="border-brand-200 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={kind.tone} icon={<kind.Icon aria-hidden />}>
+          {kind.label}
+        </Badge>
+        {proposal.status !== "pending" && <Badge tone={STATUS[proposal.status].tone}>{STATUS[proposal.status].label}</Badge>}
+        {expired && <Badge tone="neutral">Expired</Badge>}
+      </div>
+      <p className="mt-2 font-semibold text-ink">{text.title}</p>
       <ul className="mt-1 space-y-0.5 text-slate-700">
-        {text.lines.filter(Boolean).map((line, i) => (
-          <li key={i} className={i === text.lines.filter(Boolean).length - 1 ? "pt-1 text-xs text-slate-500" : ""}>
+        {lines.map((line, i) => (
+          <li key={i} className={i === lines.length - 1 ? "pt-1 text-xs text-slate-500" : ""}>
             {line}
           </li>
         ))}
       </ul>
       {proposal.status === "pending" && !expired && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" variant={text.tone} disabled={busy !== null} onClick={() => act("confirm")}>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Button size="sm" variant={text.tone} loading={busy === "confirm"} disabled={busy !== null} icon={<Check aria-hidden />} onClick={() => act("confirm")}>
             {busy === "confirm" ? "Working…" : text.confirm}
           </Button>
-          <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => act("dismiss")}>
+          <Button size="sm" variant="secondary" loading={busy === "dismiss"} disabled={busy !== null} icon={<X aria-hidden />} onClick={() => act("dismiss")}>
             Not now
           </Button>
         </div>
       )}
-      {expired && (
-        <p className="mt-2 text-xs text-slate-500">This expired. Ask the assistant again to check the time is still free.</p>
-      )}
+      {expired && <p className="mt-2 text-xs text-slate-500">This expired. Ask the assistant again to check the time is still free.</p>}
       {proposal.status === "done" && (
-        <p className="mt-2 font-medium text-emerald-700" role="status">
-          ✓ {text.done}{" "}
+        <Alert tone="success" className="mt-3">
+          {text.done}{" "}
           <Link href="/patient" className="font-semibold text-brand-700 hover:underline">
             My appointments
           </Link>
-        </p>
+        </Alert>
       )}
       {proposal.status === "failed" && (
-        <p className="mt-2 text-red-700" role="status">
+        <Alert tone="error" className="mt-3">
           Couldn&apos;t do this: {proposal.error}
-        </p>
+        </Alert>
       )}
       {proposal.status === "dismissed" && <p className="mt-2 text-xs text-slate-500">Not done.</p>}
-      {error && <p className="mt-2 text-red-700">{error}</p>}
+      {error && (
+        <Alert tone="error" className="mt-3">
+          {error}
+        </Alert>
+      )}
+      </Card>
     </div>
   );
 }

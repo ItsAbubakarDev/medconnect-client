@@ -1,25 +1,38 @@
 "use client";
 
-import Link from "next/link";
-import { useRef, useState } from "react";
+import { FileText, Plus, UserRound } from "lucide-react";
+import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RequireRole } from "@/components/require-role";
-import { Alert, Avatar, Button, Card, Container, EmptyState, Field, Input, PageHeader, PageLoading, Select } from "@/components/ui";
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  Container,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  PageLoading,
+  Select,
+} from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { RELATION_LABELS, ageYears, firstName, useFamily } from "@/lib/family";
-import { clinicToday } from "@/lib/format";
+import { clinicToday, initials } from "@/lib/format";
 import { useDiscardConfirm } from "@/lib/leave-guard";
 import type { FamilyMemberRemoved, PatientProfile, Relation } from "@/lib/types";
-import { useFocusTrap } from "@/lib/use-focus-trap";
 
 const GENDERS = ["Female", "Male", "Other", "Prefer not to say"];
 type FamilyRelation = Exclude<Relation, "self">;
 
 function MemberDialog({ member, onClose, onSaved }: { member?: PatientProfile; onClose: () => void; onSaved: () => void }) {
-  const trapRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(trapRef);
   const [form, setForm] = useState({
     full_name: member?.full_name ?? "",
     relation: (member?.relation && member.relation !== "self" ? member.relation : "child") as FamilyRelation,
@@ -30,7 +43,7 @@ function MemberDialog({ member, onClose, onSaved }: { member?: PatientProfile; o
   const [initial] = useState(form);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { requestClose, discardDialog } = useDiscardConfirm(JSON.stringify(form) !== JSON.stringify(initial), onClose);
+  const { requestClose, discardDialog, asking } = useDiscardConfirm(JSON.stringify(form) !== JSON.stringify(initial), onClose);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const genderOptions = form.gender && !GENDERS.includes(form.gender) ? [form.gender, ...GENDERS] : GENDERS;
 
@@ -58,75 +71,66 @@ function MemberDialog({ member, onClose, onSaved }: { member?: PatientProfile; o
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={() => !saving && requestClose()}>
-        <div
-          ref={trapRef}
-          tabIndex={-1}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="member-title"
-          className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6"
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <h2 id="member-title" className="text-lg font-bold text-ink">
-            {member ? `Edit ${firstName(member.full_name)}'s details` : "Add a family member"}
-          </h2>
-          {!member && (
-            <p className="mt-1 text-sm text-slate-600">
-              They get their own health record, appointments and prescriptions, managed from your account.
-            </p>
-          )}
-          <form onSubmit={save} className="mt-5 space-y-4">
-            <Field label="Full name" htmlFor="m-name">
-              <Input id="m-name" required maxLength={255} value={form.full_name} onChange={set("full_name")} autoFocus />
+      <Dialog
+        title={member ? `Edit ${firstName(member.full_name)}'s details` : "Add a family member"}
+        description={!member ? "They get their own health record, appointments and prescriptions, managed from your account." : undefined}
+        onClose={requestClose}
+        size="lg"
+        // While "Discard your changes?" is on top, Escape and the backdrop belong to it.
+        busy={saving || asking}
+        footer={
+          <>
+            <Button variant="secondary" onClick={requestClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="member-form" loading={saving}>
+              {saving ? "Saving…" : member ? "Save changes" : "Add family member"}
+            </Button>
+          </>
+        }
+      >
+        <form id="member-form" onSubmit={save} className="space-y-4">
+          <Field label="Full name" htmlFor="m-name" required>
+            <Input id="m-name" required maxLength={255} value={form.full_name} onChange={set("full_name")} data-autofocus />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="They are your" htmlFor="m-relation">
+              <Select id="m-relation" value={form.relation} onChange={set("relation")}>
+                {(Object.keys(RELATION_LABELS) as FamilyRelation[]).map((r) => (
+                  <option key={r} value={r}>
+                    {RELATION_LABELS[r]}
+                  </option>
+                ))}
+              </Select>
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="They are your" htmlFor="m-relation">
-                <Select id="m-relation" value={form.relation} onChange={set("relation")}>
-                  {(Object.keys(RELATION_LABELS) as FamilyRelation[]).map((r) => (
-                    <option key={r} value={r}>
-                      {RELATION_LABELS[r]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Date of birth" htmlFor="m-dob" hint="Doctors need their age (a child's doses depend on it).">
-                <Input id="m-dob" type="date" required max={clinicToday()} value={form.date_of_birth} onChange={set("date_of_birth")} />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Gender" htmlFor="m-gender">
-                <Select id="m-gender" value={form.gender} onChange={set("gender")}>
-                  <option value="">Not given</option>
-                  {genderOptions.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Their phone (optional)" htmlFor="m-phone" hint="Otherwise yours is used.">
-                <Input id="m-phone" type="tel" maxLength={50} value={form.phone} onChange={set("phone")} />
-              </Field>
-            </div>
-            {!member && (
-              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                Add adults (a husband or wife, a parent) only with their permission: you&apos;ll see and manage their health
-                record and appointments.
-              </p>
-            )}
-            {error && <Alert tone="error">{error}</Alert>}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="secondary" onClick={requestClose} disabled={saving}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : member ? "Save changes" : "Add family member"}
-              </Button>
-            </div>
-          </form>
-        </div>
-      </div>
+            <Field label="Date of birth" htmlFor="m-dob" required hint="Doctors need their age (a child's doses depend on it).">
+              <Input id="m-dob" type="date" required max={clinicToday()} value={form.date_of_birth} onChange={set("date_of_birth")} />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Gender" htmlFor="m-gender">
+              <Select id="m-gender" value={form.gender} onChange={set("gender")}>
+                <option value="">Not given</option>
+                {genderOptions.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Their phone" htmlFor="m-phone" optional hint="Otherwise yours is used.">
+              <Input id="m-phone" type="tel" maxLength={50} value={form.phone} onChange={set("phone")} />
+            </Field>
+          </div>
+          {!member && (
+            <Alert tone="info">
+              Add adults (a husband or wife, a parent) only with their permission: you&apos;ll see and manage their health record
+              and appointments.
+            </Alert>
+          )}
+          {error && <Alert tone="error">{error}</Alert>}
+        </form>
+      </Dialog>
       {discardDialog}
     </>
   );
@@ -135,14 +139,14 @@ function MemberDialog({ member, onClose, onSaved }: { member?: PatientProfile; o
 function MemberCard({ member, actions }: { member: PatientProfile; actions: ReactNode }) {
   const age = ageYears(member.date_of_birth);
   return (
-    <Card>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <Card as="li">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar text={member.full_name ?? "?"} />
+          <Avatar text={initials(member.full_name)} tone={member.is_account_holder ? "brand" : "neutral"} />
           <div className="min-w-0">
-            <p className="truncate text-lg font-semibold text-ink">
-              {member.full_name}
-              {member.is_account_holder && <span className="ml-2 text-sm font-normal text-slate-500">(you)</span>}
+            <p className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="truncate text-lg font-semibold text-ink">{member.full_name}</span>
+              {member.is_account_holder && <Badge tone="brand">You</Badge>}
             </p>
             <p className="text-sm text-slate-600">
               {[
@@ -161,7 +165,7 @@ function MemberCard({ member, actions }: { member: PatientProfile; actions: Reac
   );
 }
 
-type Dialog =
+type DialogState =
   | { type: "add" }
   | { type: "edit"; member: PatientProfile }
   | { type: "remove"; member: PatientProfile }
@@ -169,7 +173,7 @@ type Dialog =
 
 function FamilyPage() {
   const { family, error, reload } = useFamily();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const close = () => setDialog(null);
   const done = (message?: string) => {
@@ -181,7 +185,7 @@ function FamilyPage() {
   if (error && !family) {
     return (
       <Container className="py-16">
-        <Alert tone="error">{error}</Alert>
+        <ErrorState title="Your family couldn't be loaded" message={error} onRetry={reload} />
       </Container>
     );
   }
@@ -190,13 +194,13 @@ function FamilyPage() {
   const full = members.length >= family.max_family_members;
 
   return (
-    <Container className="max-w-3xl py-10">
+    <Container size="narrow" className="py-8 lg:py-10">
       <PageHeader
         title="My family"
         subtitle="Book appointments and keep health records for your children, parents or partner — each person's history stays separate."
         actions={
-          <Button onClick={() => setDialog({ type: "add" })} disabled={full}>
-            + Add family member
+          <Button onClick={() => setDialog({ type: "add" })} disabled={full} icon={<Plus aria-hidden />}>
+            Add family member
           </Button>
         }
       />
@@ -208,41 +212,50 @@ function FamilyPage() {
             another.
           </Alert>
         )}
-        {family.people.map((p) => (
-          <MemberCard
-            key={p.id}
-            member={p}
-            actions={
-              <>
-                <Link
-                  href={p.is_account_holder ? "/patient/history" : `/patient/history?person=${p.id}`}
-                  className="inline-flex items-center rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800"
-                >
-                  Health record
-                </Link>
-                {p.is_account_holder ? (
-                  <Link
-                    href="/patient/profile"
-                    className="inline-flex items-center rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800"
+        <ul className="space-y-3">
+          {family.people.map((p) => (
+            <MemberCard
+              key={p.id}
+              member={p}
+              actions={
+                <>
+                  <ButtonLink
+                    href={p.is_account_holder ? "/patient/history" : `/patient/history?person=${p.id}`}
+                    variant="secondary"
+                    size="sm"
+                    icon={<FileText aria-hidden />}
                   >
-                    My profile
-                  </Link>
-                ) : (
-                  <>
-                    <Button variant="secondary" size="sm" onClick={() => setDialog({ type: "edit", member: p })}>
-                      Edit
-                    </Button>
-                    <Button variant="danger" size="sm" onClick={() => setDialog({ type: "remove", member: p })}>
-                      Remove
-                    </Button>
-                  </>
-                )}
-              </>
-            }
-          />
-        ))}
+                    Health record
+                  </ButtonLink>
+                  {p.is_account_holder ? (
+                    <ButtonLink href="/patient/profile" variant="secondary" size="sm" icon={<UserRound aria-hidden />}>
+                      My profile
+                    </ButtonLink>
+                  ) : (
+                    <>
+                      <Button variant="secondary" size="sm" onClick={() => setDialog({ type: "edit", member: p })}>
+                        Edit
+                      </Button>
+                      <Button variant="danger" size="sm" onClick={() => setDialog({ type: "remove", member: p })}>
+                        Remove
+                      </Button>
+                    </>
+                  )}
+                </>
+              }
+            />
+          ))}
+        </ul>
         {members.length === 0 && (
-          <EmptyState title="No family members yet">
+          <EmptyState
+            title="No family members yet"
+            illustration="family"
+            action={
+              <Button onClick={() => setDialog({ type: "add" })} icon={<Plus aria-hidden />}>
+                Add family member
+              </Button>
+            }
+          >
             Add a child, parent or partner to book doctors for them and keep their reports, prescriptions and visits in one
             place — separate from yours.
           </EmptyState>
@@ -251,11 +264,11 @@ function FamilyPage() {
 
       {family.archived.length > 0 && (
         <section className="mt-10">
-          <h2 className="text-lg font-semibold text-ink">Removed family members</h2>
+          <h2 className="text-h3 text-ink">Removed family members</h2>
           <p className="mt-1 text-sm text-slate-600">
             Their visits and doctors&apos; records are kept. Restore someone to see and manage their record again.
           </p>
-          <div className="mt-3 space-y-3">
+          <ul className="mt-3 space-y-3">
             {family.archived.map((p) => (
               <MemberCard
                 key={p.id}
@@ -267,7 +280,7 @@ function FamilyPage() {
                 }
               />
             ))}
-          </div>
+          </ul>
         </section>
       )}
 

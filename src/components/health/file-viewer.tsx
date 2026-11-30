@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronLeft, ChevronRight, Download, FileQuestion, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
@@ -9,7 +10,7 @@ import { documentLabel, documentTitle, formatSize } from "@/lib/health";
 import type { DocumentFile, MedicalDocument } from "@/lib/types";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-import { Alert, Button } from "../ui";
+import { Alert, Button, DialogShell, IconButton, Spinner, useLockBodyScroll } from "../ui";
 
 /** Paths for one document's files: the patient's own, or a doctor's through an appointment. */
 export type FileUrls = (fileId: number, kind: "file" | "preview" | "download") => string;
@@ -79,7 +80,8 @@ export function DownloadButton({ urls, file, size = "sm" }: { urls: FileUrls; fi
       <Button
         variant="secondary"
         size={size}
-        disabled={busy}
+        loading={busy}
+        icon={<Download aria-hidden />}
         onClick={async () => {
           setBusy(true);
           setError(null);
@@ -94,7 +96,11 @@ export function DownloadButton({ urls, file, size = "sm" }: { urls: FileUrls; fi
       >
         {busy ? "Downloading…" : "Download"}
       </Button>
-      {error && <span className="mt-1 text-xs text-red-700">{error}</span>}
+      {error && (
+        <span role="alert" className="mt-1 text-xs text-danger-700">
+          {error}
+        </span>
+      )}
     </span>
   );
 }
@@ -116,6 +122,7 @@ export function FileViewer({
 }) {
   const trapRef = useRef<HTMLDivElement>(null);
   useFocusTrap(trapRef);
+  useLockBodyScroll();
   const files = useMemo(() => orderedFiles(doc.files), [doc.files]);
   const [index, setIndex] = useState(() =>
     Math.max(
@@ -124,6 +131,7 @@ export function FileViewer({
     ),
   );
   const [shown, setShown] = useState<Shown | null>(null);
+  const [retry, setRetry] = useState(0);
   const cache = useRef(new Map<number, Shown>());
   const file = files[index];
 
@@ -131,7 +139,7 @@ export function FileViewer({
   useEffect(() => {
     if (!file) return;
     const hit = cache.current.get(file.id);
-    if (hit) {
+    if (hit && !hit.error) {
       setShown(hit);
       return;
     }
@@ -155,7 +163,7 @@ export function FileViewer({
     return () => {
       cancelled = true;
     };
-  }, [file, urls]);
+  }, [file, urls, retry]);
 
   useEffect(() => {
     const store = cache.current;
@@ -176,6 +184,14 @@ export function FileViewer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
+  // Focus moves into the viewer when it opens and back to the opener when it closes.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    trapRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   if (!file) return null;
   const current = shown?.fileId === file.id ? shown : null;
@@ -183,99 +199,115 @@ export function FileViewer({
   const inSeries = seriesFiles.findIndex((f) => f.id === file.id) + 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-2 sm:p-6" onMouseDown={onClose}>
-      <div
-        ref={trapRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${documentTitle(doc)} — file ${index + 1} of ${files.length}`}
-        className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-ink">{documentTitle(doc)}</p>
-            <p className="truncate text-sm text-slate-600">
-              {documentLabel(doc)} · {formatDate(doc.report_date)}
-              {doc.provider_name ? ` · ${doc.provider_name}` : ""}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <DownloadButton urls={urls} file={file} />
-            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close viewer">
-              Close
-            </Button>
-          </div>
+    <DialogShell
+      panelRef={trapRef}
+      size="2xl"
+      padded={false}
+      onBackdrop={onClose}
+      labelledBy="file-viewer-title"
+      describedBy="file-viewer-desc"
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <p id="file-viewer-title" className="truncate font-semibold text-ink">
+            {documentTitle(doc)}
+            <span className="sr-only">
+              {" "}
+              — file {index + 1} of {files.length}
+            </span>
+          </p>
+          <p id="file-viewer-desc" className="truncate text-sm text-slate-600">
+            {documentLabel(doc)} · {formatDate(doc.report_date)}
+            {doc.provider_name ? ` · ${doc.provider_name}` : ""}
+          </p>
         </div>
-
-        <div className="flex min-h-[50vh] flex-1 items-center justify-center overflow-auto bg-slate-950/95">
-          {!current && <p className="text-sm text-slate-300">Loading…</p>}
-          {current?.kind === "image" && (
-            // eslint-disable-next-line @next/next/no-img-element -- a private blob URL, not an optimisable asset
-            <img src={current.url} alt={file.original_filename} className="h-[min(70vh,48rem)] w-full object-contain" />
-          )}
-          {current?.kind === "pdf" && (
-            <iframe src={current.url} title={file.original_filename} className="h-[70vh] w-full bg-white" />
-          )}
-          {current?.kind === "none" && (
-            <div className="max-w-sm p-6 text-center text-sm text-slate-200">
-              {current.error ? (
-                <Alert tone="error">{current.error}</Alert>
-              ) : file.is_dicom ? (
-                <p>
-                  This DICOM file has no image preview (it may be a report or an unusual format). Download it to open in a DICOM
-                  viewer.
-                </p>
-              ) : file.content_type === WORD_TYPE ? (
-                <p>Word documents can&apos;t be shown here. Download it to open it in Word or another document app.</p>
-              ) : (
-                <p>This file can&apos;t be shown here. Download it to open it.</p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 px-4 py-3 text-sm sm:px-5">
-          <span className="min-w-0 flex-1 truncate text-slate-600">
-            {file.original_filename} · {formatSize(file.size_bytes)}
-            {file.is_dicom && seriesFiles.length > 1 && (
-              <>
-                {" "}
-                · {file.series_description ? `${file.series_description}, ` : ""}image {inSeries} of {seriesFiles.length}
-              </>
-            )}
-          </span>
-          {files.length > 1 && (
-            <div className="flex w-full items-center gap-2 sm:w-auto">
-              <Button variant="secondary" size="sm" onClick={() => go(-1)} disabled={index === 0} aria-label="Previous file">
-                ←
-              </Button>
-              <input
-                type="range"
-                min={0}
-                max={files.length - 1}
-                value={index}
-                onChange={(e) => setIndex(Number(e.target.value))}
-                aria-label="Choose a file"
-                className="min-w-0 flex-1 accent-brand-700 sm:w-48"
-              />
-              <span className="shrink-0 tabular-nums text-slate-600">
-                {index + 1}/{files.length}
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => go(1)}
-                disabled={index === files.length - 1}
-                aria-label="Next file"
-              >
-                →
-              </Button>
-            </div>
-          )}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <DownloadButton urls={urls} file={file} />
+          <IconButton label="Close viewer" size="sm" onClick={onClose} className="text-slate-500">
+            <X aria-hidden />
+          </IconButton>
         </div>
       </div>
-    </div>
+
+      <div className="flex min-h-[50dvh] flex-1 items-center justify-center overflow-auto bg-slate-950">
+        {!current && (
+          <div role="status" aria-live="polite" className="flex flex-col items-center gap-2 text-sm text-slate-300">
+            <Spinner className="size-6" />
+            Loading file…
+          </div>
+        )}
+        {current?.kind === "image" && (
+          // eslint-disable-next-line @next/next/no-img-element -- a private blob URL, not an optimisable asset
+          <img src={current.url} alt={file.original_filename} className="max-h-[min(70dvh,48rem)] w-full object-contain" />
+        )}
+        {current?.kind === "pdf" && (
+          <iframe src={current.url} title={file.original_filename} className="h-[70dvh] min-h-[50dvh] w-full bg-white" />
+        )}
+        {current?.kind === "none" && (
+          <div className="max-w-sm p-6 text-center text-sm text-slate-200">
+            {current.error ? (
+              <Alert
+                tone="error"
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => setRetry((n) => n + 1)}>
+                    Try again
+                  </Button>
+                }
+              >
+                {current.error}
+              </Alert>
+            ) : (
+              <>
+                <FileQuestion className="mx-auto mb-3 size-10 text-slate-400" aria-hidden />
+                {file.is_dicom ? (
+                  <p>
+                    This DICOM file has no image preview (it may be a report or an unusual format). Download it to open in a DICOM
+                    viewer.
+                  </p>
+                ) : file.content_type === WORD_TYPE ? (
+                  <p>Word documents can&apos;t be shown here. Download it to open it in Word or another document app.</p>
+                ) : (
+                  <p>This file can&apos;t be shown here. Download it to open it.</p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-4 py-2.5 text-sm sm:px-5">
+        <span className="min-w-0 flex-1 truncate text-slate-600">
+          {file.original_filename} · {formatSize(file.size_bytes)}
+          {file.is_dicom && seriesFiles.length > 1 && (
+            <>
+              {" "}
+              · {file.series_description ? `${file.series_description}, ` : ""}image {inSeries} of {seriesFiles.length}
+            </>
+          )}
+        </span>
+        {files.length > 1 && (
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <IconButton label="Previous file" variant="secondary" size="sm" onClick={() => go(-1)} disabled={index === 0}>
+              <ChevronLeft aria-hidden />
+            </IconButton>
+            <input
+              type="range"
+              min={0}
+              max={files.length - 1}
+              value={index}
+              onChange={(e) => setIndex(Number(e.target.value))}
+              aria-label="Choose a file"
+              className="min-w-0 flex-1 accent-brand-700 sm:w-48"
+            />
+            <span className="shrink-0 tabular-nums text-slate-600">
+              {index + 1}/{files.length}
+            </span>
+            <IconButton label="Next file" variant="secondary" size="sm" onClick={() => go(1)} disabled={index === files.length - 1}>
+              <ChevronRight aria-hidden />
+            </IconButton>
+          </div>
+        )}
+      </div>
+    </DialogShell>
   );
 }

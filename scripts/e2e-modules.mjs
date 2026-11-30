@@ -73,7 +73,7 @@ async function main() {
       await page.getByRole("heading", { name: "Find the right doctor", exact: true }).waitFor();
       for (const t of ["By specialty", "By symptoms", "By disease", "By location", "By hospital", "By treatment", "By availability", "By doctor name"])
         check(`${tag} home: route "${t}"`, await page.getByRole("link", { name: new RegExp(t) }).count() > 0);
-      await page.getByRole("heading", { name: "Top specialties" }).waitFor({ timeout: 15000 });
+      await page.getByRole("heading", { name: "Find doctors by specialty" }).waitFor({ timeout: 15000 });
       check(`${tag} home: sections load (common symptoms, highly rated)`, (await page.getByRole("heading", { name: "Common symptoms" }).count()) > 0);
       await page.screenshot({ path: `${SHOTS}/${tag}-home.png`, fullPage: false });
       if (phone) await noSideScroll(page, "home");
@@ -113,9 +113,9 @@ async function main() {
         if (phone) await noSideScroll(page, path);
       }
       await page.goto(`${BASE}/hospitals`);
-      await page.getByText(/doctors? →/).first().waitFor({ timeout: 15000 });
+      await page.getByRole("link", { name: "View doctors" }).first().waitFor({ timeout: 15000 });
       check(`${tag} hospitals directory`, true);
-      await page.getByText(/doctors? →/).first().click();
+      await page.getByRole("link", { name: "View doctors" }).first().click();
       await page.waitForURL(/facility_id=/);
       await page.getByText(/doctors? found/).waitFor({ timeout: 15000 });
       check(`${tag} a hospital's doctors`, /Doctors at/.test(await page.getByRole("heading", { level: 1 }).innerText()), await page.getByRole("heading", { level: 1 }).innerText());
@@ -166,8 +166,8 @@ async function main() {
       await page.getByRole("heading", { name: "Book an appointment" }).waitFor({ timeout: 15000 });
       await page.getByText("Video consultation", { exact: false }).first();
       await page.locator('label:has-text("Video consultation") input[type="radio"]').check();
-      const firstTime = page.getByRole("group", { name: undefined }).locator('button[aria-pressed]').first();
-      await page.locator('button[aria-pressed="false"]').first().click();
+      // Pick a time slot (the day chips above the slots also use aria-pressed).
+      await page.getByRole("group", { name: "Choose a time" }).locator('button[aria-pressed="false"]').first().click();
       await page.fill("#notes", "Rash for two weeks");
       await page.getByRole("button", { name: "Review booking" }).click();
       const dialog = page.getByRole("alertdialog");
@@ -183,8 +183,10 @@ async function main() {
       const card = page.locator(`#appointment-${appointmentId}`);
       await card.waitFor();
       await page.locator(`#ref-${appointmentId}`).fill("JC123456789");
-      await page.getByRole("button", { name: /I've paid/ }).click();
-      await page.getByText(/MedConnect is checking your/).waitFor({ timeout: 10000 });
+      // Scoped to this appointment: other bookings may be waiting for a payment too.
+      const payCard = page.locator(`#appointment-${appointmentId}`);
+      await payCard.getByRole("button", { name: /I've paid/ }).click();
+      await payCard.getByText(/MedConnect is checking your/).waitFor({ timeout: 10000 });
       check("report the online payment: being checked", true);
       await page.screenshot({ path: `${SHOTS}/desktop-payment.png` });
       await context.close();
@@ -202,7 +204,7 @@ async function main() {
       await row.getByRole("button", { name: "Offer another time" }).click();
       const dlg = page.getByRole("dialog");
       await dlg.waitFor();
-      await dlg.locator('button[aria-pressed="false"]').first().click();
+      await dlg.getByRole("group", { name: "Free times" }).locator('button[aria-pressed="false"]').first().click();
       await dlg.getByRole("button", { name: "Offer this time" }).click();
       await confirmDialog(page, "Offer this time");
       await row.getByTestId("move-offer").waitFor({ timeout: 10000 });
@@ -211,7 +213,7 @@ async function main() {
       await page.getByRole("heading", { name: "Clinics & fees" }).waitFor();
       await page.getByRole("heading", { name: "Online consultations" }).waitFor({ timeout: 15000 }).catch(() => {});
       check("Clinics & fees lists the online practice and clinics", (await page.getByRole("heading", { name: "Online consultations" }).count()) > 0);
-      await page.getByRole("button", { name: "+ A clinic or hospital" }).click();
+      await page.getByRole("button", { name: "A clinic or hospital" }).click();
       const clinicName = `Browser Test Clinic ${Date.now() % 100000}`;
       await page.fill("#f-q", clinicName);
       await page.getByRole("button", { name: /not listed — add a new/ }).click();
@@ -221,6 +223,7 @@ async function main() {
       await page.fill("#c-fee", "2500");
       await page.getByRole("button", { name: "Add this clinic" }).click();
       await page.getByText("Clinic added. Now set its hours.").waitFor({ timeout: 15000 });
+      await page.getByRole("heading", { name: clinicName }).waitFor({ timeout: 15000 }).catch(() => {}); // the list reloads after the note
       check("add a new clinic with a map pin", (await page.getByRole("heading", { name: clinicName }).count()) > 0);
       await page.screenshot({ path: `${SHOTS}/desktop-practices.png` });
       await page.goto(`${BASE}/doctor/availability`);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-
+import { AlertTriangle, Droplets, FileText, Lock, Stethoscope } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -31,41 +31,58 @@ import type {
   MedicalProfile,
 } from "@/lib/types";
 
-import { Button, Card, EmptyState, Field, Input, Select } from "../ui";
+import { Badge as KitBadge, Button, Card, EmptyState, Field, Input, Select, cx, focusRing } from "../ui";
+import type { BadgeTone } from "../ui";
 import { seriesSummary } from "./file-viewer";
 
+const TONES: Record<"slate" | "red" | "amber" | "brand" | "violet", BadgeTone> = {
+  slate: "neutral",
+  red: "danger",
+  amber: "warning",
+  brand: "brand",
+  violet: "violet",
+};
+
+/** The health record's badge: the kit's, with the record's own tone names kept. */
 export function Badge({
   tone = "slate",
+  icon,
   children,
 }: {
-  tone?: "slate" | "red" | "amber" | "brand" | "violet";
+  tone?: keyof typeof TONES;
+  icon?: ReactNode;
   children: ReactNode;
 }) {
-  const tones = {
-    slate: "bg-slate-100 text-slate-700 ring-slate-200",
-    red: "bg-red-50 text-red-800 ring-red-200",
-    amber: "bg-amber-50 text-amber-800 ring-amber-200",
-    brand: "bg-brand-50 text-brand-800 ring-brand-200",
-    violet: "bg-violet-50 text-violet-800 ring-violet-200",
-  };
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${tones[tone]}`}>
+    <KitBadge tone={TONES[tone]} icon={icon}>
       {children}
-    </span>
+    </KitBadge>
   );
 }
 
-export const PrivateBadge = () => <Badge>🔒 Private</Badge>;
-export const DoctorBadge = ({ name }: { name?: string | null }) => <Badge tone="violet">From {name ?? "your doctor"}</Badge>;
+export const PrivateBadge = () => (
+  <Badge icon={<Lock aria-hidden />}>Private</Badge>
+);
+export const DoctorBadge = ({ name }: { name?: string | null }) => (
+  <Badge tone="violet" icon={<Stethoscope aria-hidden />}>
+    From {name ?? "your doctor"}
+  </Badge>
+);
+
+/** A small outlined button for a file name or "View N images". */
+const fileChipClass = cx(
+  "inline-flex min-h-9 max-w-[14rem] items-center gap-1.5 rounded-field border border-line-strong bg-surface px-2.5 text-xs font-medium transition-colors duration-150 hover:border-brand-400 hover:bg-brand-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+  focusRing,
+);
 
 // ---- quick glance
 
 function GlanceBox({ title, empty, children, count }: { title: string; empty: string; count: number; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+    <Card padding="sm">
+      <p className="text-eyebrow text-slate-500">{title}</p>
       {count === 0 ? <p className="mt-2 text-sm text-slate-500">{empty}</p> : <ul className="mt-2 space-y-1.5">{children}</ul>}
-    </div>
+    </Card>
   );
 }
 
@@ -80,9 +97,12 @@ export function QuickGlance({ history }: { history: Pick<MedicalHistory, "entrie
         {allergies.map((a) => (
           <li
             key={a.id}
-            className={`rounded-md px-2 py-1 text-sm ${a.severity === "severe" ? "bg-red-50 font-semibold text-red-800 ring-1 ring-red-200" : "text-ink"}`}
+            className={cx(
+              "break-words rounded-field px-2 py-1 text-sm",
+              a.severity === "severe" ? "bg-danger-50 font-semibold text-danger-800 ring-1 ring-danger-200" : "text-ink",
+            )}
           >
-            {a.severity === "severe" && <span aria-hidden>⚠ </span>}
+            {a.severity === "severe" && <AlertTriangle className="me-1 inline size-4 align-text-bottom" aria-hidden />}
             {a.title}
             <span className="font-normal text-slate-600">
               {" "}
@@ -94,7 +114,7 @@ export function QuickGlance({ history }: { history: Pick<MedicalHistory, "entrie
       </GlanceBox>
       <GlanceBox title="Chronic conditions" empty="None recorded" count={conditions.length}>
         {conditions.map((c) => (
-          <li key={c.id} className="text-sm text-ink">
+          <li key={c.id} className="break-words text-sm text-ink">
             {c.title}
             {c.entry_date && <span className="text-slate-600"> · since {c.entry_date.slice(0, 4)}</span>}
           </li>
@@ -102,7 +122,7 @@ export function QuickGlance({ history }: { history: Pick<MedicalHistory, "entrie
       </GlanceBox>
       <GlanceBox title="Current medications" empty="None recorded" count={medications.length}>
         {medications.map((m) => (
-          <li key={m.id} className="text-sm text-ink">
+          <li key={m.id} className="break-words text-sm text-ink">
             {m.title}
             {(m.dosage || m.frequency) && (
               <span className="text-slate-600"> · {[m.dosage, m.frequency].filter(Boolean).join(", ")}</span>
@@ -110,13 +130,16 @@ export function QuickGlance({ history }: { history: Pick<MedicalHistory, "entrie
           </li>
         ))}
       </GlanceBox>
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Blood group</p>
-        <p className="mt-1 text-2xl font-bold text-ink">{p?.blood_group ?? "—"}</p>
+      <Card padding="sm">
+        <p className="text-eyebrow text-slate-500">Blood group</p>
+        <p className="mt-1 flex items-center gap-2 text-2xl font-bold text-ink">
+          <Droplets className="size-5 text-danger-600" aria-hidden />
+          {p?.blood_group ?? "—"}
+        </p>
         <p className="mt-1 text-sm text-slate-600">
           {p?.height_cm ? `${Number(p.height_cm)} cm` : "Height —"} · {p?.weight_kg ? `${Number(p.weight_kg)} kg` : "Weight —"}
         </p>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -125,20 +148,21 @@ export function QuickGlance({ history }: { history: Pick<MedicalHistory, "entrie
 
 export function EntryRow({ entry: e, actions }: { entry: HealthEntry; actions?: ReactNode }) {
   const detail = entryDetailLine(e);
+  const severe = e.kind === "allergy" && e.severity === "severe";
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <p className={`font-medium ${e.kind === "allergy" && e.severity === "severe" ? "text-red-800" : "text-ink"}`}>
-            {e.title}
-          </p>
+          <p className={cx("break-words font-semibold", severe ? "text-danger-800" : "text-ink")}>{e.title}</p>
           {e.kind === "allergy" && e.severity && (
-            <Badge tone={e.severity === "severe" ? "red" : e.severity === "moderate" ? "amber" : "slate"}>{e.severity}</Badge>
+            <Badge tone={severe ? "red" : e.severity === "moderate" ? "amber" : "slate"} icon={severe ? <AlertTriangle aria-hidden /> : undefined}>
+              {e.severity}
+            </Badge>
           )}
           {e.is_private && <PrivateBadge />}
           {e.source === "consultation" && <DoctorBadge name={e.provider_name} />}
         </div>
-        {detail && <p className="text-sm text-slate-600">{detail}</p>}
+        {detail && <p className="break-words text-sm text-slate-600">{detail}</p>}
         <p className="text-sm text-slate-500">
           {[e.entry_date && formatDate(e.entry_date), e.source !== "consultation" && e.provider_name].filter(Boolean).join(" · ")}
         </p>
@@ -161,11 +185,15 @@ export function DocumentCard({
   const series = seriesSummary(d.files);
   const shownFiles = d.files.length > 6 && series ? [] : d.files.slice(0, 6);
   return (
-    <Card className="p-4">
+    <Card padding="sm">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => onOpen()} className="text-left font-semibold text-ink hover:text-brand-700">
+            <button
+              type="button"
+              onClick={() => onOpen()}
+              className={cx("min-w-0 break-words rounded-field text-left font-semibold text-ink hover:text-brand-700", focusRing)}
+            >
               {documentTitle(d)}
             </button>
             {d.is_private && <PrivateBadge />}
@@ -178,28 +206,20 @@ export function DocumentCard({
           {d.description && <p className="mt-1 break-words text-sm text-slate-700">{d.description}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {series && (
-              <button
-                type="button"
-                onClick={() => onOpen()}
-                className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-brand-800 hover:bg-slate-50"
-              >
+              <button type="button" onClick={() => onOpen()} className={cx(fileChipClass, "text-brand-800")}>
                 View {series}
               </button>
             )}
             {shownFiles
               .filter((f) => !series || !f.is_dicom)
               .map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => onOpen(f.id)}
-                  className="max-w-[14rem] truncate rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-ink hover:bg-slate-50"
-                >
-                  {f.original_filename}
+                <button key={f.id} type="button" onClick={() => onOpen(f.id)} className={cx(fileChipClass, "text-ink")} title={f.original_filename}>
+                  <FileText aria-hidden />
+                  <span className="truncate">{f.original_filename}</span>
                 </button>
               ))}
             {!series && d.files.length > 6 && (
-              <span className="px-1 py-1 text-xs text-slate-500">+{d.files.length - 6} more</span>
+              <span className="inline-flex min-h-9 items-center px-1 text-xs text-slate-500">+{d.files.length - 6} more</span>
             )}
           </div>
         </div>
@@ -219,25 +239,27 @@ export function ConsultationCard({
   actions?: ReactNode;
 }) {
   return (
-    <Card className="border-violet-200 p-4">
+    <Card padding="sm" className="border-violet-200">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="violet">Consultation</Badge>
+            <Badge tone="violet" icon={<Stethoscope aria-hidden />}>
+              Consultation
+            </Badge>
             {c.is_private && <PrivateBadge />}
             {c.is_own && <Badge tone="brand">Your record</Badge>}
           </div>
-          <p className="text-sm text-slate-600">
+          <p className="break-words text-sm text-slate-600">
             {c.doctor_name ?? "Doctor"}
             {c.doctor_specialty ? `, ${c.doctor_specialty}` : ""} · {formatDate(c.visit_date)}
           </p>
           <p className="break-words font-semibold text-ink">Diagnosis: {c.diagnosis}</p>
           {c.medications.length > 0 && (
             <div>
-              <p className="text-sm font-medium text-ink">Prescribed</p>
-              <ul className="list-disc pl-5 text-sm text-slate-700">
+              <p className="text-sm font-semibold text-ink">Prescribed</p>
+              <ul className="list-disc ps-5 text-sm text-slate-700">
                 {c.medications.map((m) => (
-                  <li key={m.id}>
+                  <li key={m.id} className="break-words">
                     {m.title}
                     {[m.dosage, m.frequency].some(Boolean) && ` — ${[m.dosage, m.frequency].filter(Boolean).join(", ")}`}
                     {m.details && <span className="text-slate-500"> ({m.details})</span>}
@@ -249,19 +271,19 @@ export function ConsultationCard({
           )}
           {c.notes && (
             <p className="whitespace-pre-line break-words text-sm text-slate-700">
-              <span className="font-medium text-ink">Notes: </span>
+              <span className="font-semibold text-ink">Notes: </span>
               {c.notes}
             </p>
           )}
           {c.follow_up && (
             <p className="whitespace-pre-line break-words text-sm text-slate-700">
-              <span className="font-medium text-ink">Follow-up: </span>
+              <span className="font-semibold text-ink">Follow-up: </span>
               {c.follow_up}
             </p>
           )}
           {c.follow_up_recommendation && (
             <p className="text-sm text-violet-800">
-              <span className="font-medium">Follow-up recommended:</span> around {formatDate(c.follow_up_recommendation.target_date)}{" "}
+              <span className="font-semibold">Follow-up recommended:</span> around {formatDate(c.follow_up_recommendation.target_date)}{" "}
               ({windowLabel(c.follow_up_recommendation)}) · {STATUS_LABELS[c.follow_up_recommendation.status]}
               {!c.is_own && c.follow_up_recommendation.can_book && (
                 <>
@@ -274,7 +296,7 @@ export function ConsultationCard({
             </p>
           )}
           {c.prescription && (
-            <Button variant="secondary" size="sm" onClick={() => onOpenDocument(c.prescription!)}>
+            <Button variant="secondary" size="sm" icon={<FileText aria-hidden />} onClick={() => onOpenDocument(c.prescription!)}>
               View prescription ({c.prescription.files.length} file{c.prescription.files.length > 1 ? "s" : ""})
             </Button>
           )}
@@ -372,13 +394,18 @@ function TimelineRow({
   const tone = item.category === "consultation" ? "violet" : item.category.startsWith("document") ? "brand" : "slate";
   const severe = item.entry?.kind === "allergy" && item.entry.severity === "severe";
   return (
-    <li className="relative pl-6">
-      <span className={`absolute left-0 top-2 h-2.5 w-2.5 rounded-full ${severe ? "bg-red-600" : "bg-brand-700"}`} aria-hidden />
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <li className="relative ps-6">
+      <span
+        className={cx("absolute start-0 top-5 size-2.5 -translate-x-1/2 rounded-full ring-4 ring-white", severe ? "bg-danger-600" : "bg-brand-700")}
+        aria-hidden
+      />
+      <Card padding="sm">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={severe ? "red" : tone}>{item.label}</Badge>
+              <Badge tone={severe ? "red" : tone} icon={severe ? <AlertTriangle aria-hidden /> : undefined}>
+                {item.label}
+              </Badge>
               <span className="text-sm text-slate-500">
                 {formatDate(item.date)}
                 {item.dateIsAdded && " (added)"}
@@ -389,7 +416,7 @@ function TimelineRow({
               type="button"
               onClick={() => (item.document ? onOpenDocument(item.document) : setOpen((o) => !o))}
               aria-expanded={item.document ? undefined : open}
-              className={`mt-1 block text-left font-semibold hover:text-brand-700 ${severe ? "text-red-800" : "text-ink"}`}
+              className={cx("mt-1 block min-w-0 break-words rounded-field text-left font-semibold hover:text-brand-700", focusRing, severe ? "text-danger-800" : "text-ink")}
             >
               {item.title}
             </button>
@@ -405,7 +432,7 @@ function TimelineRow({
           </div>
           {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
         </div>
-      </div>
+      </Card>
     </li>
   );
 }
@@ -435,14 +462,25 @@ export function Timeline({
     <div className="space-y-6">
       <TimelineFilters value={filter} onChange={setFilter} providers={providersOf(all)} />
       {all.length === 0 ? (
-        <EmptyState title="Nothing in the history yet" />
+        <EmptyState title="Nothing in the history yet" illustration="records">
+          Health information, documents and consultation records appear here in date order.
+        </EmptyState>
       ) : shown.length === 0 ? (
-        <EmptyState title="Nothing matches these filters" />
+        <EmptyState
+          compact
+          illustration="search"
+          title="Nothing matches these filters"
+          action={
+            <Button variant="secondary" onClick={() => setFilter(EMPTY_FILTER)}>
+              Clear filters
+            </Button>
+          }
+        />
       ) : (
         months.map(([heading, items]) => (
           <section key={heading}>
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{heading}</h3>
-            <ol className="space-y-3 border-l border-slate-200 pl-0">
+            <h3 className="mb-3 text-eyebrow text-slate-500">{heading}</h3>
+            <ol className="ms-1.5 space-y-3 border-s border-line">
               {items.map((item) => (
                 <TimelineRow key={item.key} item={item} onOpenDocument={onOpenDocument} actions={actionsFor?.(item)} />
               ))}
@@ -471,27 +509,35 @@ export function DocumentGroups({
   const groups = DOC_TYPES.map((t) => [t, shown.filter((d) => d.document_type === t)] as const).filter(([, list]) => list.length);
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter documents by type">
-        {(["", ...DOC_TYPES] as const).map((t) => {
-          const count = t ? documents.filter((d) => d.document_type === t).length : documents.length;
-          return (
-            <button
-              key={t || "all"}
-              type="button"
-              aria-pressed={type === t}
-              onClick={() => setType(t)}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium ${type === t ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-ink hover:bg-slate-50"}`}
-            >
-              {t ? DOCUMENT_LABELS[t] : "All"} ({count})
-            </button>
-          );
-        })}
-      </div>
+      {documents.length > 0 && (
+        <div className="scroll-row -mx-4 gap-2 px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter documents by type">
+          {(["", ...DOC_TYPES] as const).map((t) => {
+            const count = t ? documents.filter((d) => d.document_type === t).length : documents.length;
+            const active = type === t;
+            return (
+              <button
+                key={t || "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setType(t)}
+                className={cx(
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-pill border px-3.5 text-sm font-medium transition-colors duration-150",
+                  focusRing,
+                  active ? "border-brand-700 bg-brand-700 text-white" : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
+                )}
+              >
+                {t ? DOCUMENT_LABELS[t] : "All"}
+                <span className={cx("rounded-pill px-1.5 py-0.5 text-xs tabular-nums", active ? "bg-white/20" : "bg-slate-100 text-slate-600")}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {documents.length === 0
         ? empty
         : groups.map(([t, list]) => (
             <section key={t}>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{GROUP_HEADINGS[t]}</h3>
+              <h3 className="mb-3 text-eyebrow text-slate-500">{GROUP_HEADINGS[t]}</h3>
               <div className="grid gap-3">
                 {list.map((d) => (
                   <DocumentCard key={d.id} document={d} onOpen={(fileId) => onOpen(d, fileId)} actions={actionsFor?.(d)} />

@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
+import { Eye, EyeOff, Save, ShieldCheck } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShareChooser } from "@/components/health/share-chooser";
 import { RequireRole } from "@/components/require-role";
 import { StatusBadge } from "@/components/status-badge";
-import { Alert, Button, Card, Container, EmptyState, PageHeader, PageLoading } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Container, EmptyState, ErrorState, PageHeader, PageLoading } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { ForBadge, whose, withPerson } from "@/lib/family";
 import { formatDate, formatTime } from "@/lib/format";
@@ -49,12 +49,12 @@ function LogRow({ entry: e, doctor, your }: { entry: AccessLogEntry; doctor: str
         ? `downloaded “${e.document_title ?? "a document"}”`
         : `opened “${e.document_title ?? "a document"}”`;
   return (
-    <li className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between">
-      <span className="text-sm text-ink">
+    <li className="flex flex-col gap-0.5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <span className="min-w-0 break-words text-sm text-ink">
         {doctor} {what}
         {e.times > 1 && <span className="text-slate-500"> · {e.times} times</span>}
       </span>
-      <span className="text-sm text-slate-500" title={new Date(e.last_at).toLocaleString("en-GB")}>
+      <span className="shrink-0 text-sm text-slate-500" title={new Date(e.last_at).toLocaleString("en-GB")}>
         {now !== null ? timeAgo(e.last_at, now) : ""}
         {e.times > 1 && now !== null && ` (first ${timeAgo(e.first_at, now)})`}
       </span>
@@ -71,6 +71,7 @@ function ManageSharing() {
     history: MedicalHistory;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -100,7 +101,7 @@ function ManageSharing() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, version]);
 
   async function update(body: { active?: boolean; excluded?: { type: ShareItemType; id: number }[] }, done: string) {
     setSaving(true);
@@ -123,10 +124,19 @@ function ManageSharing() {
   if (error) {
     return (
       <Container className="py-16">
-        <Alert tone="error">{error}</Alert>
-        <Link href="/patient" className="mt-6 inline-block font-semibold text-brand-700 hover:underline">
-          ← My appointments
-        </Link>
+        <ErrorState
+          title="Sharing settings couldn't be loaded"
+          message={error}
+          onRetry={() => {
+            setError(null);
+            setVersion((v) => v + 1);
+          }}
+        />
+        <div className="mt-6 text-center">
+          <ButtonLink href="/patient" variant="secondary">
+            Back to My appointments
+          </ButtonLink>
+        </div>
       </Container>
     );
   }
@@ -141,42 +151,46 @@ function ManageSharing() {
   const changed = !sameSet(excluded, new Set(sharing.excluded.map(refKey)));
 
   return (
-    <Container className="py-10">
-      <Link href="/patient" className="text-sm font-medium text-brand-700 hover:underline">
-        ← My appointments
-      </Link>
-      <div className="mt-4">
-        <PageHeader
-          title="Medical history sharing"
-          subtitle={
-            <span className="inline-flex flex-wrap items-center gap-2">
-              {doctorName} · {formatDate(a.slot.date)} at {formatTime(a.slot.start_time)} <StatusBadge status={a.status} />{" "}
-              <ForBadge person={a.patient} />
+    <Container className="py-8 lg:py-10">
+      <PageHeader
+        back={{ href: "/patient", label: "My appointments" }}
+        title="Medical history sharing"
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>
+              {doctorName} · {formatDate(a.slot.date)} at {formatTime(a.slot.start_time)}
             </span>
-          }
-        />
-      </div>
+            <StatusBadge status={a.status} />
+            <ForBadge person={a.patient} />
+          </span>
+        }
+      />
 
       <div className="mt-6 space-y-6">
         <Alert tone={status.tone}>{status.text}</Alert>
 
-        <Card>
+        <Card as="section">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">What {doctorName} sees</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Everything in {your} health record that isn&apos;t private, minus what you untick here. It stays up to date: a
-                report you add before the visit is shared too.
-              </p>
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-card-sm bg-brand-50 text-brand-700" aria-hidden>
+                <ShieldCheck className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-h4 text-ink">What {doctorName} sees</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Everything in {your} health record that isn&apos;t private, minus what you untick here. It stays up to date: a
+                  report you add before the visit is shared too.
+                </p>
+              </div>
             </div>
             {!cancelled &&
               (sharing.status === "active" ? (
-                <Button variant="danger" onClick={() => setConfirmStop(true)} disabled={saving}>
+                <Button variant="danger" icon={<EyeOff aria-hidden />} onClick={() => setConfirmStop(true)} disabled={saving} className="shrink-0">
                   Stop sharing
                 </Button>
               ) : (
                 editable && (
-                  <Button onClick={() => update({ active: true }, `Sharing with ${doctorName} again.`)} disabled={saving}>
+                  <Button icon={<Eye aria-hidden />} onClick={() => update({ active: true }, `Sharing with ${doctorName} again.`)} loading={saving} className="shrink-0">
                     Share again
                   </Button>
                 )
@@ -195,7 +209,9 @@ function ManageSharing() {
           {editable && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Button
-                disabled={!changed || saving}
+                disabled={!changed}
+                loading={saving}
+                icon={<Save aria-hidden />}
                 onClick={() =>
                   update(
                     {
@@ -220,17 +236,20 @@ function ManageSharing() {
           )}
         </Card>
 
-        <Card>
-          <h2 className="text-lg font-semibold text-ink">Access log</h2>
+        <Card as="section">
+          <h2 className="text-h4 text-ink">Access log</h2>
           <p className="mt-1 text-sm text-slate-600">
             Every time {doctorName} looked at {your} history or opened a document through this appointment.
           </p>
           {sharing.log.length === 0 ? (
             <div className="mt-4">
-              <EmptyState title="Not viewed yet" />
+              <EmptyState compact illustration="shield" title="Not viewed yet">
+                {doctorName} hasn&apos;t opened {your} history through this appointment. When they do, each view and download is
+                listed here with the time.
+              </EmptyState>
             </div>
           ) : (
-            <ul className="mt-2 divide-y divide-slate-100">
+            <ul className="mt-2 divide-y divide-line">
               {sharing.log.map((e, i) => (
                 <LogRow key={i} entry={e} doctor={doctorName} your={your} />
               ))}

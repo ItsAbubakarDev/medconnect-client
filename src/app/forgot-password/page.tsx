@@ -5,9 +5,12 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import { AuthCard } from "@/components/auth-card";
-import { Alert, Button, ButtonLink, Field, Input } from "@/components/ui";
+import { Alert, Button, ButtonLink, Field, Illustration, Input, PasswordInput, SegmentedControl, Stepper } from "@/components/ui";
 import { api, messageOf } from "@/lib/api";
 import { formatCountdown, useRetryCooldown } from "@/lib/use-retry-cooldown";
+
+const EMAIL_STEPS = ["Your email", "Check your inbox"];
+const PHONE_STEPS = ["Your number", "Code & new password", "Done"];
 
 /** Reset by email (a link) or by mobile number (a 6-digit code, then a new password here). */
 export default function ForgotPasswordPage() {
@@ -65,20 +68,8 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  const tab = (value: "email" | "phone", label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={mode === value}
-      onClick={() => {
-        setMode(value);
-        setError(null);
-      }}
-      className={`flex-1 rounded-md px-3 py-2 text-sm font-semibold ${mode === value ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"}`}
-    >
-      {label}
-    </button>
-  );
+  const steps = mode === "email" ? EMAIL_STEPS : PHONE_STEPS;
+  const step = done ? 2 : sent ? 1 : 0;
 
   return (
     <AuthCard
@@ -90,10 +81,16 @@ export default function ForgotPasswordPage() {
         </Link>
       }
     >
+      <Stepper steps={steps} current={step} className="mb-6" />
       {done ? (
-        <div className="space-y-4">
-          <Alert tone="success">Your password has been reset. You can log in with it now.</Alert>
-          <ButtonLink href="/login" className="w-full">Log in</ButtonLink>
+        <div className="flex flex-col items-center gap-4 text-center">
+          <Illustration name="success" className="h-32" />
+          <p role="status" className="text-base text-ink">
+            Your password has been reset. You can log in with it now.
+          </p>
+          <ButtonLink href="/login" size="lg" className="w-full">
+            Log in
+          </ButtonLink>
         </div>
       ) : sent && mode === "phone" ? (
         <form onSubmit={reset} className="space-y-4">
@@ -105,18 +102,18 @@ export default function ForgotPasswordPage() {
             <Input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} />
           </Field>
           <Field label="New password" htmlFor="password" hint="At least 8 characters.">
-            <Input id="password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput id="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <Field label="Confirm new password" htmlFor="confirm">
-            <Input id="confirm" type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <PasswordInput id="confirm" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </Field>
           {error && <Alert tone={cooldown.secondsLeft ? "warning" : "error"}>{error}</Alert>}
-          <Button type="submit" className="w-full" size="lg" disabled={submitting || cooldown.secondsLeft > 0}>
+          <Button type="submit" className="w-full" size="lg" loading={submitting} disabled={cooldown.secondsLeft > 0}>
             {submitting ? "Saving…" : "Set new password"}
           </Button>
-          <button type="button" className="w-full text-sm font-medium text-brand-700 hover:underline" onClick={() => setSent(null)}>
+          <Button type="button" variant="ghost" className="w-full" onClick={() => setSent(null)}>
             Send another code
-          </button>
+          </Button>
         </form>
       ) : sent ? (
         <div className="space-y-4">
@@ -128,10 +125,19 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <form onSubmit={send} className="space-y-4">
-          <div role="tablist" aria-label="Reset with" className="flex gap-1 rounded-lg bg-slate-100 p-1">
-            {tab("email", "Email")}
-            {tab("phone", "Mobile number")}
-          </div>
+          <SegmentedControl
+            label="Reset with"
+            className="w-full [&>button]:flex-1"
+            value={mode}
+            onChange={(value) => {
+              setMode(value);
+              setError(null);
+            }}
+            options={[
+              { value: "email", label: "Email" },
+              { value: "phone", label: "Mobile number" },
+            ]}
+          />
           {mode === "email" ? (
             <Field label="Email" htmlFor="email">
               <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -142,7 +148,7 @@ export default function ForgotPasswordPage() {
             </Field>
           )}
           {error && <Alert tone={cooldown.secondsLeft ? "warning" : "error"}>{error}</Alert>}
-          <Button type="submit" className="w-full" size="lg" disabled={submitting || cooldown.secondsLeft > 0}>
+          <Button type="submit" className="w-full" size="lg" loading={submitting} disabled={cooldown.secondsLeft > 0}>
             {cooldown.secondsLeft
               ? `Try again in ${formatCountdown(cooldown.secondsLeft)}`
               : submitting

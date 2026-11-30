@@ -2,60 +2,23 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useState } from "react";
+import { ChevronDown, LogOut, Menu, UserRound } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
 
-import { useAuth } from "@/lib/auth";
-import type { Session } from "@/lib/auth";
+import { dashboardPath, useAuth } from "@/lib/auth";
 import { useCall } from "@/lib/call";
 import { useHasUnsavedChanges } from "@/lib/leave-guard";
 import { useIsClient } from "@/lib/use-is-client";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { Logo } from "./logo";
+import { PUBLIC_LINKS, isActive, linksFor } from "./nav-links";
+import type { NavItem } from "./nav-links";
 import { NotificationBell } from "./notifications";
-import { Button, ButtonLink, Container } from "./ui";
-
-const linksByRole = {
-  anonymous: [
-    { href: "/doctors", label: "Find doctors" },
-    { href: "/hospitals", label: "Hospitals" },
-  ],
-  patient: [
-    { href: "/doctors", label: "Find doctors" },
-    { href: "/patient", label: "My appointments" },
-    { href: "/patient/history", label: "Health record" },
-    { href: "/patient/prescriptions", label: "Prescriptions" },
-    { href: "/patient/family", label: "Family" },
-    { href: "/patient/profile", label: "Profile" },
-  ],
-  doctor: [
-    { href: "/doctor", label: "Dashboard" },
-    { href: "/doctor/practices", label: "Clinics & fees" },
-    { href: "/doctor/availability", label: "Availability" },
-    { href: "/doctor/payments", label: "Payments" },
-    { href: "/doctor/reviews", label: "Reviews" },
-    { href: "/doctor/assistants", label: "Assistants" },
-    { href: "/doctor/profile", label: "Profile" },
-  ],
-};
-
-type NavItem = { href: string; label: string };
-
-function linksFor(session: Session | null): NavItem[] {
-  if (!session) return linksByRole.anonymous;
-  if (session.view === "assistant") {
-    const a = session.assistantFor;
-    return [
-      { href: "/doctor", label: "Appointments" },
-      ...(a?.can_manage_schedule ? [{ href: "/doctor/availability", label: "Availability" }] : []),
-      ...(a?.can_manage_payments ? [{ href: "/doctor/payments", label: "Payments" }] : []),
-    ];
-  }
-  return linksByRole[session.role];
-}
+import { Button, ButtonLink, Container, Drawer, IconButton, cx, focusRing } from "./ui";
 
 /** Patient / Doctor (and "Assistant for Dr X") for an account with more than one side. */
-function ViewSwitch({ onSwitched }: { onSwitched: () => void }) {
+function ViewSwitch({ onSwitched, className = "" }: { onSwitched: () => void; className?: string }) {
   const { session, account, setView } = useAuth();
   const router = useRouter();
   if (!session) return null;
@@ -73,8 +36,8 @@ function ViewSwitch({ onSwitched }: { onSwitched: () => void }) {
   if (options.length < 2) return null;
   const current = session.view === "assistant" ? `assistant:${session.assistantFor?.doctor_id}` : session.view;
   return (
-    <label className="flex items-center gap-2 text-sm text-slate-600">
-      <span className="sr-only md:not-sr-only">View</span>
+    <label className={cx("relative flex items-center text-sm text-slate-600", className)}>
+      <span className="sr-only">View</span>
       <select
         aria-label="Switch view"
         value={current}
@@ -82,7 +45,7 @@ function ViewSwitch({ onSwitched }: { onSwitched: () => void }) {
           options.find((o) => o.key === e.target.value)?.go();
           onSwitched();
         }}
-        className="max-w-[12rem] rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm font-medium text-ink"
+        className={cx("min-h-10 max-w-[13rem] appearance-none rounded-field border border-line-strong bg-surface py-1.5 pl-3 pr-8 text-sm font-semibold text-ink hover:border-slate-400", focusRing)}
       >
         {options.map((o) => (
           <option key={o.key} value={o.key}>
@@ -90,6 +53,7 @@ function ViewSwitch({ onSwitched }: { onSwitched: () => void }) {
           </option>
         ))}
       </select>
+      <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-slate-500" aria-hidden />
     </label>
   );
 }
@@ -100,28 +64,65 @@ export function LogoutNote() {
   const unsaved = useHasUnsavedChanges()();
   return (
     <>
-      {call && <p className="font-semibold text-red-700">This also ends your video consultation.</p>}
-      {unsaved && <p className="font-semibold text-red-700">Changes you haven&apos;t saved on this page will be lost.</p>}
+      {call && <p className="font-semibold text-danger-700">This also ends your video consultation.</p>}
+      {unsaved && <p className="font-semibold text-danger-700">Changes you haven&apos;t saved on this page will be lost.</p>}
       <p>You&apos;ll need your email or mobile number and your password to log in again.</p>
     </>
   );
 }
 
-function NavLinkList({ links, activePath, onNavigate }: { links: NavItem[]; activePath: string | null; onNavigate: () => void }) {
-  return links.map((l) => (
-    <Link
-      key={l.href}
-      href={l.href}
-      onClick={onNavigate}
-      className={`rounded-md px-3 py-2 text-sm font-medium ${activePath === l.href ? "bg-brand-50 text-brand-800" : "text-slate-700 hover:bg-slate-100"}`}
-    >
-      {l.label}
-    </Link>
-  ));
+function TopLinks({ links, activePath }: { links: NavItem[]; activePath: string | null }) {
+  return links.map((l) => {
+    const active = isActive(l.href, activePath, l.href);
+    return (
+      <Link
+        key={l.href}
+        href={l.href}
+        aria-current={active ? "page" : undefined}
+        className={cx(
+          "inline-flex min-h-10 items-center whitespace-nowrap rounded-field px-3 text-sm font-semibold transition-colors duration-150",
+          active ? "bg-brand-50 text-brand-800" : "text-slate-700 hover:bg-slate-100 hover:text-ink",
+          focusRing,
+        )}
+      >
+        {l.label}
+      </Link>
+    );
+  });
 }
 
-function ActiveNavLinks(props: { links: NavItem[]; onNavigate: () => void }) {
-  return <NavLinkList {...props} activePath={usePathname()} />;
+function DrawerLinks({ links, activePath, onNavigate }: { links: NavItem[]; activePath: string | null; onNavigate: () => void }) {
+  return (
+    <ul className="space-y-1">
+      {links.map((l) => {
+        const active = isActive(l.href, activePath, l.href);
+        return (
+          <li key={l.href}>
+            <Link
+              href={l.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={cx(
+                "flex min-h-12 items-center gap-3 rounded-field px-3 text-base font-semibold transition-colors duration-150 [&_svg]:size-5",
+                active ? "bg-brand-50 text-brand-800" : "text-ink hover:bg-slate-100",
+                focusRing,
+              )}
+            >
+              <span className={active ? "text-brand-700" : "text-slate-500"}>{l.icon}</span>
+              {l.label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ActiveTopLinks(props: { links: NavItem[] }) {
+  return <TopLinks {...props} activePath={usePathname()} />;
+}
+function ActiveDrawerLinks(props: { links: NavItem[]; onNavigate: () => void }) {
+  return <DrawerLinks {...props} activePath={usePathname()} />;
 }
 
 export function Navbar() {
@@ -130,8 +131,22 @@ export function Navbar() {
   const isClient = useIsClient();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
-  const links = linksFor(session);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const roleLinks = linksFor(session);
+  const dashboardLink: NavItem | null = session
+    ? { href: dashboardPath(session.view), label: session.role === "doctor" ? "Dashboard" : "My appointments", icon: null }
+    : null;
+  // The header shows the public links plus the way into the signed-in area; the full
+  // role menu lives in the dashboard sidebar and in the phone drawer.
+  const topLinks: NavItem[] = dashboardLink ? [dashboardLink, ...PUBLIC_LINKS.filter((l) => l.href !== dashboardLink.href)] : PUBLIC_LINKS;
   const close = () => setOpen(false);
 
   async function handleLogout() {
@@ -144,64 +159,103 @@ export function Navbar() {
   // usePathname() is only read after mount, in a freshly mounted subtree. Reading it while
   // hydrating made the navbar suspend under Cache Components, and the auth state arriving
   // during that suspension made React discard the server HTML (React error #418).
-  const plainLinks = <NavLinkList links={links} activePath={null} onNavigate={close} />;
-  const navLinks = isClient ? (
-    <Suspense fallback={plainLinks}>
-      <ActiveNavLinks links={links} onNavigate={close} />
+  const top = isClient ? (
+    <Suspense fallback={<TopLinks links={topLinks} activePath={null} />}>
+      <ActiveTopLinks links={topLinks} />
     </Suspense>
   ) : (
-    plainLinks
+    <TopLinks links={topLinks} activePath={null} />
   );
 
   const accountArea =
-    status === "loading" ? null : session ? (
-      <div className="flex flex-wrap items-center gap-3">
+    status === "loading" ? (
+      <div className="skeleton h-10 w-28" aria-hidden />
+    ) : session ? (
+      <div className="flex items-center gap-2">
         <ViewSwitch onSwitched={close} />
-        <Link href="/account" onClick={close} className="text-sm font-medium text-slate-700 hover:text-brand-700 hover:underline">
-          <span className="hidden lg:inline">{displayName ?? (session.role === "doctor" ? "Doctor" : "Patient")} · </span>Account
-        </Link>
-        <Button variant="secondary" size="sm" onClick={() => setConfirmingLogout(true)}>
+        <ButtonLink href="/account" variant="ghost" size="sm" icon={<UserRound aria-hidden />} className="max-w-[12rem]" aria-label="My account">
+          <span className="hidden truncate xl:inline">{displayName ?? (session.role === "doctor" ? "Doctor" : "Patient")}</span>
+        </ButtonLink>
+        <Button variant="secondary" size="sm" onClick={() => setConfirmingLogout(true)} icon={<LogOut aria-hidden />}>
           Log out
         </Button>
       </div>
     ) : (
       <div className="flex items-center gap-2">
-        <ButtonLink href="/login" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+        <ButtonLink href="/login" variant="ghost" size="sm">
           Log in
         </ButtonLink>
-        <ButtonLink href="/register" size="sm" onClick={() => setOpen(false)}>
+        <ButtonLink href="/register" size="sm">
           Sign up
         </ButtonLink>
       </div>
     );
 
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <Container className="flex h-16 items-center justify-between gap-4">
+    <header
+      className={cx(
+        "sticky top-0 z-(--z-sticky) border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85 transition-shadow duration-200",
+        scrolled ? "border-transparent shadow-header" : "border-line",
+      )}
+    >
+      <Container className="flex h-(--header-h) items-center gap-3">
         <Logo />
-        <nav className="hidden items-center gap-1 xl:flex">{navLinks}</nav>
-        <div className="flex items-center gap-2 md:gap-3">
-          {/* Outside the mobile menu, so the unread count is always in view. */}
+        <nav aria-label="Main" className="ml-4 hidden items-center gap-1 lg:flex">
+          {top}
+        </nav>
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          {/* Outside the drawer, so the unread count is always in view. */}
           {session && <NotificationBell />}
-          <div className="hidden xl:block">{accountArea}</div>
-          <button
-            type="button"
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink xl:hidden"
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? "Close" : "Menu"}
-          </button>
+          <div className="hidden lg:block">{accountArea}</div>
+          <IconButton label={open ? "Close menu" : "Open menu"} variant="secondary" className="lg:hidden" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <Menu aria-hidden />
+          </IconButton>
         </div>
       </Container>
+
       {open && (
-        <div className="border-t border-slate-200 xl:hidden">
-          <Container className="flex flex-col gap-1 py-3">
-            {navLinks}
-            <div className="mt-2 border-t border-slate-200 pt-3">{accountArea}</div>
-          </Container>
-        </div>
+        <Drawer title="Menu" onClose={close} side="right" widthClassName="sm:max-w-sm">
+          <div className="space-y-6">
+            {session && (
+              <section>
+                <p className="text-eyebrow mb-2 px-3 text-slate-500">{session.view === "assistant" ? "Assistant" : session.role === "doctor" ? "Doctor" : "Patient"} area</p>
+                <Suspense fallback={<DrawerLinks links={roleLinks} activePath={null} onNavigate={close} />}>
+                  <ActiveDrawerLinks links={roleLinks} onNavigate={close} />
+                </Suspense>
+              </section>
+            )}
+            <section>
+              {session && <p className="text-eyebrow mb-2 px-3 text-slate-500">Explore</p>}
+              <Suspense fallback={<DrawerLinks links={PUBLIC_LINKS} activePath={null} onNavigate={close} />}>
+                <ActiveDrawerLinks links={PUBLIC_LINKS} onNavigate={close} />
+              </Suspense>
+            </section>
+            <section className="border-t border-line pt-5">
+              {session ? (
+                <div className="space-y-3">
+                  <ViewSwitch onSwitched={close} className="w-full [&>select]:w-full [&>select]:max-w-none" />
+                  <ButtonLink href="/account" variant="secondary" className="w-full" icon={<UserRound aria-hidden />} onClick={close}>
+                    <span className="truncate">{displayName ?? "My account"}</span>
+                  </ButtonLink>
+                  <Button variant="danger" className="w-full" onClick={() => setConfirmingLogout(true)} icon={<LogOut aria-hidden />}>
+                    Log out
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <ButtonLink href="/login" variant="secondary" onClick={close}>
+                    Log in
+                  </ButtonLink>
+                  <ButtonLink href="/register" onClick={close}>
+                    Sign up
+                  </ButtonLink>
+                </div>
+              )}
+            </section>
+          </div>
+        </Drawer>
       )}
+
       {confirmingLogout && (
         <ConfirmDialog
           title="Log out?"
