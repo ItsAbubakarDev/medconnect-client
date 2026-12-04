@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Camera, FileText, Headphones, LayoutDashboard, MonitorSmartphone, PhoneOff, ShieldCheck, Video } from "lucide-react";
+import { Activity, CalendarDays, Camera, FileText, Headphones, LayoutDashboard, MonitorSmartphone, PhoneOff, ShieldCheck, Video } from "lucide-react";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
@@ -166,9 +166,14 @@ function Call() {
           </div>
           <div className="flex flex-wrap gap-2">
             {session?.role === "doctor" && (
-              <ButtonLink href={`/doctor/appointments/${id}?tab=prescription`} size="sm" icon={<FileText aria-hidden />}>
-                Write prescription
-              </ButtonLink>
+              <>
+                <ButtonLink href={`/doctor/appointments/${id}?tab=clinical`} size="sm" variant="secondary" icon={<Activity aria-hidden />}>
+                  Clinical panel
+                </ButtonLink>
+                <ButtonLink href={`/doctor/appointments/${id}?tab=prescription`} size="sm" icon={<FileText aria-hidden />}>
+                  Write prescription
+                </ButtonLink>
+              </>
             )}
             <ButtonLink href={home} variant="secondary" size="sm" icon={<LayoutDashboard aria-hidden />}>
               Back to dashboard

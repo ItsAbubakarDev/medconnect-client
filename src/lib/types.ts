@@ -328,7 +328,8 @@ export type NotificationType =
   | "registration_expiring"
   | "registration_expired"
   | "assistant_joined"
-  | "assistant_invited";
+  | "assistant_invited"
+  | "clinical_alert";
 
 export interface AppNotification {
   id: number;
@@ -356,7 +357,31 @@ export interface NotificationPage extends NotificationState {
 // ---- medical history
 
 export type BloodGroup = "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
-export type HealthEntryKind = "allergy" | "condition" | "medication" | "diagnosis" | "surgery" | "note";
+export type HealthEntryKind =
+  | "allergy"
+  | "condition"
+  | "medication"
+  | "diagnosis"
+  | "surgery"
+  | "note"
+  | "family_history"
+  | "hospitalization"
+  | "lab_result";
+/** How a lab value was marked on its report (as entered, never computed). */
+export type LabFlag = "high" | "low" | "critical_high" | "critical_low" | "normal" | "abnormal";
+/** Who a family-history entry is about. */
+export type Relative =
+  | "father"
+  | "mother"
+  | "brother"
+  | "sister"
+  | "son"
+  | "daughter"
+  | "grandfather"
+  | "grandmother"
+  | "uncle"
+  | "aunt"
+  | "other";
 export type EntryStatus = "active" | "stopped" | "resolved";
 export type AllergySeverity = "mild" | "moderate" | "severe";
 export type RecordSource = "patient" | "consultation";
@@ -383,10 +408,24 @@ export interface HealthEntry {
   reaction: string | null;
   dosage: string | null;
   frequency: string | null;
+  /** Family history only: whose condition it is. */
+  relative?: Relative | null;
+  /** Lab results only: the value and range exactly as the report gives them. */
+  test_code?: string | null; // LOINC, when known
+  value_num?: number | null;
+  value_text?: string | null;
+  unit?: string | null;
+  ref_low?: number | null;
+  ref_high?: number | null;
+  ref_text?: string | null;
+  flag?: LabFlag | null;
+  document_id?: number | null; // the uploaded report it comes from
   provider_name: string | null;
   is_private: boolean;
   source: RecordSource;
   consultation_id: number | null;
+  /** Set for a lab result a doctor recorded during that appointment. */
+  appointment_id?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -1225,21 +1264,6 @@ export interface ScribeItem {
   edited_text: string | null;
 }
 
-export interface ScribeFlag {
-  id: number;
-  rule_id: string;
-  category: string;
-  /** The one sentence kept after the transcript is deleted. */
-  quote: string;
-  speaker: string;
-  at_ms: number;
-  seg_ids: string[];
-  labels: string[];
-  low_confidence: boolean;
-  status: "candidate" | "acknowledged" | "dismissed";
-  note: string | null;
-}
-
 /** GET /appointments/{id}/scribe/notes — the AI notes for the doctor's review. */
 export interface ScribeNotes {
   appointment_id: number;
@@ -1251,8 +1275,326 @@ export interface ScribeNotes {
   note_model: string | null;
   rules_version: string | null;
   items: ScribeItem[];
-  flags: ScribeFlag[];
+  /** The consultation's red flags (clinical alerts). */
+  flags: ClinicalAlert[];
   segments: ScribeSegment[];
   transcript_deleted: boolean;
   coverage_note: string;
+}
+
+// ---- the doctor's clinical context panel (GET /appointments/{id}/clinical-context)
+
+/** The three levels shown to doctors (SRS FR10.2). */
+export type AlertSeverity = "info" | "warning" | "critical";
+export type AlertStatus = "open" | "acknowledged" | "resolved" | "dismissed";
+export type AlertKind =
+  | "red_flag"
+  | "allergy"
+  | "adverse_reaction"
+  | "interaction"
+  | "contraindication"
+  | "duplicate"
+  | "record"
+  // Module 10 decision support, from the patient's whole record
+  | "severe_allergy"
+  | "chronic_condition"
+  | "abnormal_result"
+  | "allergy_conflict"
+  | "trend"
+  | "recurring"
+  | "risk_factor";
+export type Certainty = "confirmed" | "patient_reported" | "suspected" | "inferred";
+
+/** A record item behind an alert or a highlight. */
+export interface SupportingItem {
+  text: string;
+  detail: string | null;
+  date: string | null;
+  certainty: Certainty | null;
+  source_label: string | null;
+  ref_type: string | null;
+  ref_id: number | null;
+  /** A relative's condition: a risk factor, never the patient's diagnosis. */
+  family: boolean;
+  why: string | null;
+}
+
+/** A record behind a decision-support alert (every one is shared with the viewing doctor). */
+export interface SourceRef {
+  ref_type: "entry" | "consultation" | "profile" | string;
+  ref_id: number | null;
+  date: string | null;
+  /** Who recorded it ("Added by the patient"). */
+  label: string;
+  /** What it is ("Medicine: Warfarin"). */
+  title: string;
+}
+
+export interface ClinicalAlert {
+  id: number;
+  /** appointment: raised in this consultation; patient: Module 10 decision support from the whole record. */
+  scope: "appointment" | "patient";
+  key: string;
+  kind: AlertKind;
+  source: "conversation" | "prescription" | "record";
+  origin: "rules" | "ai" | "record";
+  severity: AlertSeverity;
+  /** The finer rank behind the level (0 info, 1 moderate, 2 urgent, 3 critical): for ordering. */
+  priority: number;
+  /** A medicine interaction listed in DDInter 2.0: its level there. */
+  interaction_level: "major" | "moderate" | "minor" | "unknown" | null;
+  system: string | null;
+  category: string;
+  title: string;
+  /** Why it matters. */
+  reason: string;
+  /** The recommended next step (the doctor decides). */
+  action: string | null;
+  /** The patient's words that raised it (kept after the transcript is deleted). */
+  quote: string | null;
+  speaker: string | null;
+  at_ms: number | null;
+  seg_ids: string[];
+  labels: string[];
+  low_confidence: boolean;
+  supporting: SupportingItem[];
+  rule_version: string | null;
+  /** Patient scope: every record behind it. */
+  source_refs: SourceRef[];
+  /** Patient scope: values, dates, matches; red_flag, pinned, needs_verification… */
+  details: Record<string, unknown> & { red_flag?: boolean; pinned?: boolean; needs_verification?: boolean };
+  /** A prescription alert whose medicine left the draft (still listed). */
+  inactive_since: string | null;
+  status: AlertStatus;
+  status_note: string | null;
+  decided_at: string | null;
+  /** The doctor who acknowledged, resolved or dismissed it. */
+  decided_by_name: string | null;
+  escalated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One action on an alert (GET /appointments/{id}/clinical-alerts/{alertId}/history). */
+export interface AlertEvent {
+  id: number;
+  action: "created" | "changed" | "acknowledged" | "resolved" | "dismissed" | "reopened" | "inactive";
+  /** null: the system. */
+  actor_name: string | null;
+  label: string | null;
+  note: string | null;
+  status_before: string | null;
+  status_after: string | null;
+  severity: string | null;
+  created_at: string;
+}
+
+export interface LabSeriesPoint {
+  date: string | null;
+  value: number;
+  flag: LabFlag | null;
+  entry_id: number;
+  ref_low: number | null;
+  ref_high: number | null;
+}
+
+/** One test in one unit over time, for the trend chart. */
+export interface LabSeries {
+  key: string;
+  test: string;
+  label: string;
+  unit: string;
+  points: LabSeriesPoint[];
+  ref_low: number | null;
+  ref_high: number | null;
+}
+
+/** GET /appointments/{id}/decision-support (M22): decision support from the patient's whole record. */
+export interface DecisionSupport {
+  appointment_id: number;
+  available: boolean;
+  note: string | null;
+  red_flags: ClinicalAlert[];
+  alerts: ClinicalAlert[];
+  dismissed: ClinicalAlert[];
+  series: LabSeries[];
+  unchecked_medicines: { medicine: string; entry_id: number | null; ingredients: string[]; reason: string; checked: string[] }[];
+  unassessed_results: { entry_id: number; test: string; result: string; date: string | null; reason: string }[];
+  counts: Record<AlertSeverity, number>;
+  run: {
+    state: "current" | "failed" | "never_run";
+    message: string;
+    checked_at: string | null;
+    trigger: string | null;
+    ddinter_available: boolean;
+  };
+  disclaimer: string;
+  attribution: string;
+  versions: Record<string, string>;
+  generated_at: string;
+}
+
+export interface SummaryItem {
+  ref_type: string;
+  ref_id: number | null;
+  kind: string;
+  title: string;
+  detail: string | null;
+  date: string | null;
+  end_date: string | null;
+  certainty: Certainty;
+  timing: "current" | "past" | "unknown";
+  source_label: string;
+  status_label: string | null;
+  concepts: string[];
+  verify: string | null;
+  allergy_type: "drug" | "food" | "environmental" | "other" | null;
+  severity: string | null;
+  reaction: string | null;
+  severe: boolean;
+  relative: string | null;
+}
+
+export interface PatientSummary {
+  conditions_current: SummaryItem[];
+  conditions_past: SummaryItem[];
+  diagnoses: SummaryItem[];
+  suspected: SummaryItem[];
+  medications_current: SummaryItem[];
+  medications_past: SummaryItem[];
+  allergies: SummaryItem[];
+  adverse_reactions: SummaryItem[];
+  family_history: SummaryItem[];
+  surgeries: SummaryItem[];
+  hospitalizations: SummaryItem[];
+  risk_factors: SummaryItem[];
+  consultations: {
+    id: number;
+    date: string | null;
+    doctor_name: string | null;
+    diagnosis: string | null;
+    notes: string | null;
+    follow_up: string | null;
+    complaint: string | null;
+    prescription_number: string | null;
+  }[];
+  vitals: { values: Record<string, string | number>; date: string | null; source: string } | null;
+  documents: {
+    id: number;
+    type: string;
+    title: string | null;
+    date: string | null;
+    provider_name: string | null;
+    modality: string | null;
+    body_part: string | null;
+    contents_read: boolean;
+  }[];
+  considerations: { concept: string; text: string; items: string[] }[];
+  missing: string[];
+  verify: string[];
+}
+
+export interface ConversationFinding {
+  id: string;
+  label: string;
+  status: "present" | "uncertain";
+  first_at_ms: number;
+  quote: string | null;
+  seg_id: string | null;
+  speaker: string | null;
+  duration: string | null;
+  labels: string[];
+  mentions: number;
+}
+
+export type ListeningStateName =
+  | "live"
+  | "catching_up"
+  | "processing"
+  | "done"
+  | "off"
+  | "not_consented"
+  | "not_available"
+  | "worker_offline";
+
+export interface ListeningState {
+  state: ListeningStateName;
+  detail: string;
+  transcript_lines: number;
+  transcribed_until_ms: number;
+  worker_last_seen_at: string | null;
+}
+
+export interface Highlight {
+  concept: string;
+  label: string;
+  why: string;
+  triggered_by: string[];
+  items: SupportingItem[];
+  family_items: SupportingItem[];
+}
+
+export interface ClinicalContext {
+  appointment: { id: number; status: string; date: string; start_time: string; consultation_type: string | null; reason: string | null };
+  patient: {
+    name: string | null;
+    age: number | null;
+    gender: string | null;
+    date_of_birth: string | null;
+    booked_by: string | null;
+    blood_group: string | null;
+    height_cm: number | null;
+    weight_kg: number | null;
+    bmi: number | null;
+  };
+  history_available: boolean;
+  history_note: string | null;
+  summary: PatientSummary | null;
+  alerts: ClinicalAlert[];
+  insights: {
+    findings: ConversationFinding[];
+    negatives: { id: string; label: string; first_at_ms: number; quote: string | null; seg_id: string | null; speaker: string | null }[];
+    statements: { seg_id: string; quote: string; about: string; at_ms: number }[];
+    disclosed: { type: string; label: string; quote: string | null; seg_id: string | null; at_ms: number; in_record: boolean; labels: string[] }[];
+    medicines_discussed: {
+      name: string;
+      ingredients: string[];
+      classes: string[];
+      speaker: string | null;
+      seg_id: string | null;
+      at_ms: number | null;
+      quote: string | null;
+      in_record: boolean;
+    }[];
+    connections: { title: string; severity: string; parts: { label: string; duration: string | null; at: string }[] }[];
+  };
+  highlights: Highlight[];
+  gaps: {
+    by_finding: { trigger: string; label: string; established: string[]; missing: string[] }[];
+    general: { text: string; priority: string }[];
+    verify: string[];
+  };
+  consultation_summary: {
+    complaint: string | null;
+    complaint_source: string | null;
+    timeline: { at: string; label: string; duration: string | null; status: string }[];
+    findings: string[];
+    negatives: string[];
+    history_context: string[];
+    pending: string[];
+  };
+  listening: ListeningState;
+  /** An open critical red flag: escalation comes before more questions. */
+  escalate_first: boolean;
+  interaction_note: string;
+  disclaimer: string;
+  versions: Record<string, string>;
+  generated_at: string;
+}
+
+/** GET /appointments/{id}/clinical-alerts/open — the call dock's banner. */
+export interface OpenClinicalAlerts {
+  appointment_id: number;
+  alerts: ClinicalAlert[];
+  listening: ListeningState;
 }

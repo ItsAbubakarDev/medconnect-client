@@ -17,8 +17,10 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { Alert, IconButton, cx, focusRing } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
 
 import { CallConference } from "./call-conference";
+import { CallAlertBanner } from "./clinical/call-alert-banner";
 import { CallScribe } from "./call-scribe";
 
 /** Why the call ended (and whether rejoining makes sense), or null if we hung up ourselves. */
@@ -155,6 +157,8 @@ export default function CallDock({
   const [deviceProblem, setDeviceProblem] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const connected = useRef(false);
+  // The doctor's open clinical alerts stay in view on every page while the call lasts.
+  const isDoctor = useAuth().session?.role === "doctor";
 
   return (
     <div
@@ -165,6 +169,7 @@ export default function CallDock({
           : "fixed bottom-(--float-bottom) left-4 z-(--z-fixed) w-60 overflow-hidden rounded-card border border-slate-700 bg-slate-900 shadow-overlay sm:w-80"
       }
     >
+      {isDoctor && <CallAlertBanner appointmentId={appointmentId} full={full} />}
       {full && deviceProblem && <Alert tone="warning">{deviceProblem}</Alert>}
       {full && error && <Alert tone="error">{error}</Alert>}
       <LiveKitRoom

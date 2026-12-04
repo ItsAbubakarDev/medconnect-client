@@ -9,6 +9,8 @@ import type {
   HealthEntryKind,
   MedicalDocument,
   MedicalHistory,
+  LabFlag,
+  Relative,
   ShareItemRef,
   ShareItemType,
 } from "./types";
@@ -20,6 +22,49 @@ export const KIND_LABELS: Record<HealthEntryKind, { one: string; many: string }>
   diagnosis: { one: "Diagnosis", many: "Past diagnoses" },
   surgery: { one: "Surgery", many: "Surgeries" },
   note: { one: "Note", many: "Notes & symptoms" },
+  family_history: { one: "Family history", many: "Family history" },
+  hospitalization: { one: "Hospital stay", many: "Hospital stays" },
+  lab_result: { one: "Lab result", many: "Lab results" },
+};
+
+export const LAB_FLAG_LABELS: Record<LabFlag, string> = {
+  high: "High",
+  low: "Low",
+  critical_high: "Critical high",
+  critical_low: "Critical low",
+  normal: "Normal",
+  abnormal: "Abnormal",
+};
+
+/** "11.2 g/dL" — a lab value as recorded. */
+export function labValue(e: HealthEntry): string {
+  const value = e.value_num ?? e.value_text;
+  return value === null || value === undefined ? "" : [String(value), e.unit].filter(Boolean).join(" ");
+}
+
+/** "Range 13–17 g/dL", "Range <200", or "" when the report gave none (never guessed). */
+export function labRange(e: HealthEntry): string {
+  const low = e.ref_low ?? null;
+  const high = e.ref_high ?? null;
+  const unit = e.unit ? ` ${e.unit}` : "";
+  if (low !== null && high !== null) return `Range ${low}–${high}${unit}`;
+  if (low !== null) return `Range ≥${low}${unit}`;
+  if (high !== null) return `Range ≤${high}${unit}`;
+  return e.ref_text ? `Range ${e.ref_text}` : "";
+}
+
+export const RELATIVE_LABELS: Record<Relative, string> = {
+  father: "Father",
+  mother: "Mother",
+  brother: "Brother",
+  sister: "Sister",
+  son: "Son",
+  daughter: "Daughter",
+  grandfather: "Grandfather",
+  grandmother: "Grandmother",
+  uncle: "Uncle",
+  aunt: "Aunt",
+  other: "Other relative",
 };
 
 export const DOCUMENT_LABELS: Record<DocumentType, string> = {
@@ -67,7 +112,15 @@ export function entryDetailLine(e: HealthEntry): string {
     if (e.status === "stopped") parts.push(e.end_date ? `stopped ${formatDate(e.end_date)}` : "stopped");
   }
   if (e.kind === "condition" && e.status === "resolved") parts.push("resolved");
-  return parts.join(" · ");
+  if (e.kind === "family_history" && e.relative) parts.push(RELATIVE_LABELS[e.relative]);
+  if (e.kind === "hospitalization" && e.end_date) parts.push(`discharged ${formatDate(e.end_date)}`);
+  if (e.kind === "lab_result") {
+    parts.push(labValue(e));
+    const range = labRange(e);
+    if (range) parts.push(range);
+    if (e.flag) parts.push(LAB_FLAG_LABELS[e.flag]);
+  }
+  return parts.filter(Boolean).join(" · ");
 }
 
 export const refKey = (r: ShareItemRef) => `${r.type}:${r.id}`;
@@ -231,7 +284,17 @@ export function shareableItems(history: MedicalHistory): { items: ShareableItem[
       });
     }
   }
-  const order: HealthEntryKind[] = ["allergy", "condition", "medication", "diagnosis", "surgery", "note"];
+  const order: HealthEntryKind[] = [
+    "allergy",
+    "condition",
+    "medication",
+    "diagnosis",
+    "lab_result",
+    "surgery",
+    "hospitalization",
+    "family_history",
+    "note",
+  ];
   for (const kind of order) {
     for (const e of history.entries.filter((x) => x.kind === kind && x.consultation_id === null)) {
       if (e.is_private) privateCount++;

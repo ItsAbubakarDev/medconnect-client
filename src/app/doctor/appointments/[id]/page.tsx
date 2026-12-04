@@ -5,7 +5,12 @@ import { useParams, useSearchParams } from "next/navigation";
 import { FileText } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
+import { DecisionSupportPanel } from "@/components/cds/decision-support-panel";
+import { RedFlagStrip } from "@/components/cds/red-flag-strip";
+import type { SourceTarget } from "@/components/cds/source-links";
+import { ClinicalContextPanel } from "@/components/clinical/clinical-context-panel";
 import { ConsultationForm } from "@/components/health/consultation-form";
+import { DoctorLabResults } from "@/components/health/doctor-lab-results";
 import { ScribeNotesPanel } from "@/components/scribe-notes";
 import { PrescriptionEditor } from "@/components/prescription/prescription-editor";
 import { FileViewer, callFileUrls, doctorFileUrls, ownPrescriptionUrls } from "@/components/health/file-viewer";
@@ -15,6 +20,7 @@ import { RequireRole } from "@/components/require-role";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, Button, Card, Container, EmptyState, ErrorState, PageHeader, PageLoading, SectionHeading, TabPanel, Tabs, cx, focusRing } from "@/components/ui";
 import { ApiError, api, messageOf } from "@/lib/api";
+import { useDecisionSupport } from "@/lib/decision-support";
 import { clinicToday, formatDate, formatTime, hasStarted } from "@/lib/format";
 import { documentTitle, formatSize } from "@/lib/health";
 import { TYPE_LABELS } from "@/lib/follow-ups";
@@ -22,7 +28,7 @@ import { useLiveRefresh } from "@/lib/use-live-refresh";
 import type { CallDocument, Consultation, DoctorPatientHistory, MedicalDocument, OwnConsultation } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
 
-type Tab = "timeline" | "documents" | "consultation";
+type Tab = "clinical" | "alerts" | "timeline" | "documents" | "consultation";
 
 function age(dob: string | null, nowMs: number | null): string | null {
   if (!dob || nowMs === null) return null;
@@ -36,9 +42,19 @@ function age(dob: string | null, nowMs: number | null): string | null {
 function PatientView({ appointmentId }: { appointmentId: number }) {
   const now = useNow();
   // ?tab=prescription (from the video call), or ?tab=consultation (a follow-up's "your record
-  // from then" link): open on the prescription.
-  const requestedTab = useSearchParams().get("tab");
-  const [tab, setTab] = useState<Tab>(requestedTab === "consultation" || requestedTab === "prescription" ? "consultation" : "timeline");
+  // from then" link): open on the prescription. ?tab=alerts: the clinical alerts;
+  // ?tab=timeline&focus=entry:12: a record in the history.
+  const params = useSearchParams();
+  const requestedTab = params.get("tab");
+  const [tab, setTab] = useState<Tab>(
+    requestedTab === "consultation" || requestedTab === "prescription"
+      ? "consultation"
+      : requestedTab === "timeline" || requestedTab === "documents" || requestedTab === "alerts"
+        ? requestedTab
+        : "clinical",
+  );
+  // The record a decision-support alert's "View" points at (the timeline scrolls to it).
+  const [focus, setFocus] = useState<string | null>(params.get("focus"));
   const [history, setHistory] = useState<{ data?: DoctorPatientHistory; closed?: string; error?: string } | null>(null);
   const [own, setOwn] = useState<OwnConsultation | null>(null);
   const [past, setPast] = useState<OwnConsultation[] | null>(null);
@@ -50,6 +66,8 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
   const [sideError, setSideError] = useState<string | null>(null);
   // The patient updating their history before the visit (a notification) shows up here.
   const liveTick = useLiveRefresh(120_000);
+  // Decision support from the whole shared record: the red-flag strip and the Clinical alerts tab.
+  const decisionSupport = useDecisionSupport(appointmentId, !!history?.data);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,6 +141,11 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
       fileId,
       urls: data ? doctorFileUrls(appointmentId, document.id) : ownPrescriptionUrls(document.consultation_id ?? 0),
     });
+  const openSource = (target: SourceTarget) => {
+    setFocus(`${target.type}:${target.id}`);
+    setTab("timeline");
+  };
+  const ds = decisionSupport.data;
   const saved = (c: Consultation) => {
     setOwn((o) => o && { ...o, consultation: c });
     setVersion((v) => v + 1);
@@ -219,6 +242,13 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
       {history.closed && (
         <div className="mt-6 space-y-6">
           <Alert tone="info">{history.closed}</Alert>
+          {/* The consultation's own alerts (and the prescription checks) work without the history. */}
+          <section aria-labelledby="clinical-title">
+            <h2 id="clinical-title" className="mb-3 text-h3">
+              Clinical context
+            </h2>
+            <ClinicalContextPanel appointmentId={appointmentId} />
+          </section>
           {/* The prescription doesn't depend on the patient sharing their history. */}
           <section aria-labelledby="rx-title">
             <h2 id="rx-title" className="mb-3 text-h3">
@@ -253,23 +283,45 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
             Shared by the patient for this appointment, available until {formatDate(data.access_ends_on)}. Items they keep private
             aren&apos;t shown. Your views are recorded for the patient.
           </p>
+          <RedFlagStrip ds={ds} onOpen={() => setTab("alerts")} />
           <QuickGlance history={data} />
 
           <Tabs<Tab>
             label="Patient history"
             idBase="patient-history"
             items={[
+              { key: "clinical", label: "Clinical context" },
+              { key: "alerts", label: "Clinical alerts", count: ds?.available ? ds.counts.critical + ds.counts.warning : null },
               { key: "timeline", label: "History timeline" },
               { key: "documents", label: "Documents", count: data.documents.length },
               { key: "consultation", label: "Prescription" },
             ]}
             value={tab}
-            onChange={setTab}
+            onChange={(t) => {
+              setFocus(null);
+              setTab(t);
+            }}
           />
 
+          {tab === "clinical" && (
+            <TabPanel idBase="patient-history" value="clinical">
+              <ClinicalContextPanel appointmentId={appointmentId} />
+            </TabPanel>
+          )}
+          {tab === "alerts" && (
+            <TabPanel idBase="patient-history" value="alerts">
+              <DecisionSupportPanel
+                appointmentId={appointmentId}
+                ds={ds}
+                error={decisionSupport.error}
+                onReload={decisionSupport.reload}
+                onOpenSource={openSource}
+              />
+            </TabPanel>
+          )}
           {tab === "timeline" && (
             <TabPanel idBase="patient-history" value="timeline">
-              <Timeline history={data} onOpenDocument={(d) => openDoc(d)} />
+              <Timeline history={data} onOpenDocument={(d) => openDoc(d)} focusKey={focus} />
             </TabPanel>
           )}
           {tab === "documents" && (
@@ -287,6 +339,8 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
           )}
           {tab === "consultation" && (
             <TabPanel idBase="patient-history" value="consultation" className="space-y-6">
+              {/* Allergy, interaction and duplicate checks on the draft, as it's written. */}
+              <ClinicalContextPanel appointmentId={appointmentId} focus="medicines" />
               <ScribeNotesPanel appointmentId={appointmentId} />
               <PrescriptionEditor
               appointmentId={appointmentId}
@@ -307,6 +361,12 @@ function PatientView({ appointmentId }: { appointmentId: number }) {
                   </Card>
                 )
               }
+              />
+              <DoctorLabResults
+                appointmentId={appointmentId}
+                visitDate={appointment?.date ?? clinicToday()}
+                canWrite={canWrite && clinicToday() <= data.access_ends_on}
+                onChanged={() => setVersion((v) => v + 1)}
               />
             </TabPanel>
           )}

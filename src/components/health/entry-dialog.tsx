@@ -6,13 +6,15 @@ import type { FormEvent } from "react";
 
 import { api, messageOf } from "@/lib/api";
 import { withPerson } from "@/lib/family";
-import { clinicToday } from "@/lib/format";
-import { KIND_LABELS } from "@/lib/health";
+import { clinicToday, formatDate } from "@/lib/format";
+import { documentTitle, KIND_LABELS, RELATIVE_LABELS } from "@/lib/health";
 import { useDiscardConfirm } from "@/lib/leave-guard";
-import type { AllergySeverity, EntryStatus, HealthEntry, HealthEntryKind } from "@/lib/types";
+import type { AllergySeverity, EntryStatus, HealthEntry, HealthEntryKind, MedicalDocument, Relative } from "@/lib/types";
 import { useFocusTrap } from "@/lib/use-focus-trap";
 
-import { Alert, Button, Checkbox, DialogShell, Field, IconButton, Input, Textarea, cx, useLockBodyScroll } from "../ui";
+import { Alert, Button, Checkbox, DialogShell, Field, IconButton, Input, Select, Textarea, cx, useLockBodyScroll } from "../ui";
+
+import { LabFields, labBody, labFormOf, type LabForm } from "./lab-fields";
 
 const WORDS: Record<HealthEntryKind, { title: string; placeholder: string; date: string; details: string }> = {
   allergy: {
@@ -31,6 +33,24 @@ const WORDS: Record<HealthEntryKind, { title: string; placeholder: string; date:
   diagnosis: { title: "Diagnosis", placeholder: "e.g. Typhoid fever", date: "When (optional)", details: "Notes" },
   surgery: { title: "Operation or procedure", placeholder: "e.g. Appendectomy", date: "When (optional)", details: "Notes" },
   note: { title: "Subject", placeholder: "e.g. Morning headaches", date: "Date (optional)", details: "Describe it" },
+  family_history: {
+    title: "Condition",
+    placeholder: "e.g. Heart attack, type 2 diabetes, breast cancer",
+    date: "When diagnosed (optional)",
+    details: "Notes (e.g. age when it started)",
+  },
+  hospitalization: {
+    title: "Reason for the stay",
+    placeholder: "e.g. Pneumonia, heart attack",
+    date: "Admitted on (optional)",
+    details: "What happened, treatment given",
+  },
+  lab_result: {
+    title: "Test",
+    placeholder: "e.g. Haemoglobin, HbA1c, Potassium",
+    date: "Date of the test",
+    details: "Notes",
+  },
 };
 
 type Form = {
@@ -43,6 +63,10 @@ type Form = {
   reaction: string;
   dosage: string;
   frequency: string;
+  relative: Relative | "";
+  lab: LabForm;
+  test_code: string;
+  document_id: string;
   provider_name: string;
   is_private: boolean;
 };
@@ -58,6 +82,10 @@ function initial(kind: HealthEntryKind, entry?: HealthEntry): Form {
     reaction: entry?.reaction ?? "",
     dosage: entry?.dosage ?? "",
     frequency: entry?.frequency ?? "",
+    relative: entry?.relative ?? "",
+    lab: labFormOf(entry),
+    test_code: entry?.test_code ?? "",
+    document_id: entry?.document_id == null ? "" : String(entry.document_id),
     provider_name: entry?.provider_name ?? "",
     is_private: entry?.is_private ?? false,
   };
@@ -80,6 +108,7 @@ export function EntryDialog({
   kind,
   entry,
   personId = null,
+  documents = [],
   onClose,
   onSaved,
 }: {
@@ -87,6 +116,8 @@ export function EntryDialog({
   entry?: HealthEntry;
   /** Whose record: a family member's profile id, or null for the account holder. */
   personId?: number | null;
+  /** The person's documents, so a lab result can point at the report it comes from. */
+  documents?: MedicalDocument[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -142,6 +173,15 @@ export function EntryDialog({
     if (kind === "medication" || kind === "condition") {
       const ended = form.status === "stopped" || form.status === "resolved";
       Object.assign(body, { status: form.status, end_date: ended ? form.end_date || null : null });
+    }
+    if (kind === "family_history") Object.assign(body, { relative: form.relative || null });
+    if (kind === "hospitalization") Object.assign(body, { end_date: form.end_date || null });
+    if (kind === "lab_result") {
+      Object.assign(body, {
+        ...labBody(form.lab),
+        test_code: text(form.test_code),
+        document_id: form.document_id ? Number(form.document_id) : null,
+      });
     }
     try {
       if (entry) await api(withPerson(`/patients/me/health-entries/${entry.id}`, personId), { method: "PATCH", body });
@@ -240,6 +280,37 @@ export function EntryDialog({
               </div>
             )}
 
+            {kind === "family_history" && (
+              <Field label="Whose condition?" htmlFor="e-relative" required hint="A relative's condition is a risk factor, not your diagnosis.">
+                <Select id="e-relative" required value={form.relative} onChange={(e) => set("relative", e.target.value as Relative | "")}>
+                  <option value="">Choose…</option>
+                  {(Object.keys(RELATIVE_LABELS) as Relative[]).map((r) => (
+                    <option key={r} value={r}>
+                      {RELATIVE_LABELS[r]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+
+            {kind === "lab_result" && (
+              <>
+                <LabFields form={form.lab} onChange={(lab) => set("lab", lab)} idPrefix="e-lab" />
+                <Field label="From report" htmlFor="e-report" optional hint="One of your uploaded lab reports">
+                  <Select id="e-report" value={form.document_id} onChange={(e) => set("document_id", e.target.value)}>
+                    <option value="">None</option>
+                    {documents
+                      .filter((d) => d.document_type === "lab_report" || String(d.id) === form.document_id)
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {documentTitle(d)} · {formatDate(d.report_date)}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              </>
+            )}
+
             {(kind === "medication" || kind === "condition") && (
               <fieldset>
                 <legend className="mb-1.5 text-sm font-semibold text-ink">Status</legend>
@@ -268,17 +339,21 @@ export function EntryDialog({
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={words.date} htmlFor="e-date">
+              <Field label={words.date} htmlFor="e-date" required={kind === "lab_result"}>
                 <Input
                   id="e-date"
                   type="date"
+                  required={kind === "lab_result"}
                   max={today}
                   value={form.entry_date}
                   onChange={(e) => set("entry_date", e.target.value)}
                 />
               </Field>
-              {ended && (
-                <Field label={form.status === "stopped" ? "Stopped on (optional)" : "Resolved on (optional)"} htmlFor="e-end">
+              {(ended || kind === "hospitalization") && (
+                <Field
+                  label={kind === "hospitalization" ? "Discharged on (optional)" : form.status === "stopped" ? "Stopped on (optional)" : "Resolved on (optional)"}
+                  htmlFor="e-end"
+                >
                   <Input
                     id="e-end"
                     type="date"
@@ -291,7 +366,11 @@ export function EntryDialog({
               )}
             </div>
 
-            <Field label="Doctor or hospital" htmlFor="e-provider" optional>
+            <Field
+              label={kind === "hospitalization" ? "Hospital" : kind === "lab_result" ? "Laboratory" : "Doctor or hospital"}
+              htmlFor="e-provider"
+              optional
+            >
               <Input
                 id="e-provider"
                 maxLength={255}
@@ -323,7 +402,16 @@ export function EntryDialog({
             <Button variant="secondary" onClick={requestClose} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" loading={saving} disabled={!form.title.trim() || (kind === "allergy" && !form.severity)}>
+            <Button
+              type="submit"
+              loading={saving}
+              disabled={
+                !form.title.trim() ||
+                (kind === "allergy" && !form.severity) ||
+                (kind === "family_history" && !form.relative) ||
+                (kind === "lab_result" && (!form.lab.result.trim() || !form.entry_date))
+              }
+            >
               {saving ? "Saving…" : entry ? "Save changes" : "Add"}
             </Button>
           </div>

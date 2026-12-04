@@ -181,7 +181,7 @@ const DOCTOR_SIDE = new Set<string>([
   "new_booking", "history_updated", "request_needs_attention", "needs_completion", "review_received", "follow_up_booked",
   "reschedule_requested", "reschedule_withdrawn", "doctor_verified", "doctor_rejected", "doctor_suspended", "doctor_reinstated",
   "reschedule_proposal_accepted", "reschedule_proposal_declined", "payment_received", "registration_expiring",
-  "registration_expired", "assistant_joined",
+  "registration_expired", "assistant_joined", "clinical_alert",
 ]);
 const PATIENT_SIDE = new Set<string>([
   "booking_requested", "appointment_confirmed", "request_not_confirmed", "reminder_day_before", "consultation_added",
@@ -201,6 +201,7 @@ export function notificationHref(n: AppNotification, viewRole: Role): string {
     return `/appointments/${a.id}/call`;
   }
   if (n.type === "history_updated") return `/doctor/appointments/${a.id}`;
+  if (n.type === "clinical_alert") return `/doctor/appointments/${a.id}?tab=clinical`;
   // A family member's record opens with ?person= (the holder's own works the same way).
   const person = a.patient_id ? `&person=${a.patient_id}` : "";
   if (n.type === "consultation_added") return `/patient/history?tab=timeline${person}`;

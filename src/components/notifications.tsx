@@ -42,6 +42,7 @@ const KIND_ICONS: Partial<Record<NotificationType, LucideIcon>> = {
   reminder_day_before: Clock,
   reminder_starting_soon: Clock,
   request_needs_attention: AlertTriangle,
+  clinical_alert: AlertTriangle,
   needs_completion: AlertTriangle,
   reschedule_requested: CalendarClock,
   call_joined: Video,

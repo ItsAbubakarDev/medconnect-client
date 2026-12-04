@@ -227,12 +227,13 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
             </div>
             {full && (
               <p className="text-slate-600">
-                The call is recorded only to write the doctor&apos;s notes. The recording and transcript are deleted
-                afterwards; only the notes are kept. You can stop it at any time.
+                The call is recorded to write the doctor&apos;s notes and, while you talk, to alert your doctor to
+                warning signs (for example chest pain with breathlessness). The recording and transcript are deleted
+                afterwards; only the notes and alerts are kept. You can stop it at any time.
               </p>
             )}
             <p dir="rtl" lang="ur" className={full ? "text-slate-600" : "opacity-80"}>
-              کیا آپ ڈاکٹر کو اس مشاورت کے نوٹس بنانے کے لیے ریکارڈنگ کی اجازت دیتے ہیں؟ نوٹس بننے کے بعد ریکارڈنگ حذف کر دی جائے گی۔
+              کیا آپ اجازت دیتے ہیں کہ ڈاکٹر کے نوٹس بنانے اور کال کے دوران خطرے کی علامات سے ڈاکٹر کو آگاہ کرنے کے لیے یہ کال ریکارڈ کی جائے؟ بعد میں ریکارڈنگ حذف کر دی جائے گی؛ صرف نوٹس اور الرٹس رکھے جائیں گے۔
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -254,7 +255,7 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
           {recording ? (
             <>
               {recordingBadge}
-              <span className={cx("font-semibold", full && "text-ink")}>for your doctor&apos;s notes</span>
+              <span className={cx("font-semibold", full && "text-ink")}>for your doctor&apos;s notes and alerts</span>
             </>
           ) : state.status === "consented" ? (
             <span>You allowed AI notes. Your doctor hasn&apos;t started recording.</span>
@@ -280,7 +281,7 @@ export function CallScribe({ appointmentId, full }: { appointmentId: number; ful
         ) : recording ? (
           <>
             {recordingBadge}
-            <span className={cx("font-semibold", full && "text-ink")}>for AI notes</span>
+            <span className={cx("font-semibold", full && "text-ink")}>for AI notes and live alerts</span>
             <span className="tabular-nums text-slate-500">{timeText}</span>
           </>
         ) : state.status === "consented" ? (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AlertTriangle, Droplets, FileText, Lock, Stethoscope } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { STATUS_LABELS, windowLabel } from "@/lib/follow-ups";
@@ -11,6 +11,7 @@ import {
   DOCUMENT_LABELS,
   EMPTY_FILTER,
   KIND_LABELS,
+  LAB_FLAG_LABELS,
   applyFilter,
   documentLabel,
   documentTitle,
@@ -93,7 +94,7 @@ export function QuickGlance({ history }: { history: Pick<MedicalHistory, "entrie
   const p = history.profile;
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <GlanceBox title="Allergies" empty="None recorded" count={allergies.length}>
+      <GlanceBox title="Allergies" empty="Not documented" count={allergies.length}>
         {allergies.map((a) => (
           <li
             key={a.id}
@@ -157,6 +158,14 @@ export function EntryRow({ entry: e, actions }: { entry: HealthEntry; actions?: 
           {e.kind === "allergy" && e.severity && (
             <Badge tone={severe ? "red" : e.severity === "moderate" ? "amber" : "slate"} icon={severe ? <AlertTriangle aria-hidden /> : undefined}>
               {e.severity}
+            </Badge>
+          )}
+          {e.kind === "lab_result" && e.flag && e.flag !== "normal" && (
+            <Badge
+              tone={e.flag.startsWith("critical") ? "red" : "amber"}
+              icon={e.flag.startsWith("critical") ? <AlertTriangle aria-hidden /> : undefined}
+            >
+              {LAB_FLAG_LABELS[e.flag]}
             </Badge>
           )}
           {e.is_private && <PrivateBadge />}
@@ -385,16 +394,25 @@ function TimelineRow({
   item,
   onOpenDocument,
   actions,
+  focused = false,
 }: {
   item: TimelineItem;
   onOpenDocument: (d: MedicalDocument) => void;
   actions?: ReactNode;
+  /** Opened from a decision-support alert's "View": scrolled to, highlighted and expanded. */
+  focused?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(focused && !item.document);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!focused) return;
+    row.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    row.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [focused]);
   const tone = item.category === "consultation" ? "violet" : item.category.startsWith("document") ? "brand" : "slate";
   const severe = item.entry?.kind === "allergy" && item.entry.severity === "severe";
   return (
-    <li className="relative ps-6">
+    <li ref={row} className={cx("relative ps-6", focused && "rounded-card ring-2 ring-brand-500 ring-offset-2")}>
       <span
         className={cx("absolute start-0 top-5 size-2.5 -translate-x-1/2 rounded-full ring-4 ring-white", severe ? "bg-danger-600" : "bg-brand-700")}
         aria-hidden
@@ -443,10 +461,13 @@ export function Timeline({
   history,
   onOpenDocument,
   actionsFor,
+  focusKey = null,
 }: {
   history: Pick<MedicalHistory, "entries" | "documents" | "consultations">;
   onOpenDocument: (d: MedicalDocument) => void;
   actionsFor?: (item: TimelineItem) => ReactNode;
+  /** "entry:12" / "consultation:3": the record to show (from a decision-support alert). */
+  focusKey?: string | null;
 }) {
   const [filter, setFilter] = useState<TimelineFilter>(EMPTY_FILTER);
   const all = useMemo(() => timelineItems(history), [history]);
@@ -482,7 +503,13 @@ export function Timeline({
             <h3 className="mb-3 text-eyebrow text-slate-500">{heading}</h3>
             <ol className="ms-1.5 space-y-3 border-s border-line">
               {items.map((item) => (
-                <TimelineRow key={item.key} item={item} onOpenDocument={onOpenDocument} actions={actionsFor?.(item)} />
+                <TimelineRow
+                  key={item.key}
+                  item={item}
+                  onOpenDocument={onOpenDocument}
+                  actions={actionsFor?.(item)}
+                  focused={item.key === focusKey}
+                />
               ))}
             </ol>
           </section>

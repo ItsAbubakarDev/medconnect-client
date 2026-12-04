@@ -49,7 +49,17 @@ import type {
   PatientProfile,
 } from "@/lib/types";
 
-const KINDS: HealthEntryKind[] = ["allergy", "condition", "medication", "diagnosis", "surgery", "note"];
+const KINDS: HealthEntryKind[] = [
+  "allergy",
+  "condition",
+  "medication",
+  "diagnosis",
+  "lab_result",
+  "surgery",
+  "hospitalization",
+  "family_history",
+  "note",
+];
 type Tab = "overview" | "timeline" | "documents";
 
 function PrivacyButton({ isPrivate, onToggle }: { isPrivate: boolean; onToggle: () => Promise<void> }) {
@@ -590,7 +600,14 @@ function PersonRecord({ person, personId, switcher }: { person: PatientProfile; 
       </TabPanel>
 
       {dialog?.type === "entry" && (
-        <EntryDialog kind={dialog.kind} entry={dialog.entry} personId={personId} onClose={close} onSaved={doneAndReload} />
+        <EntryDialog
+          kind={dialog.kind}
+          entry={dialog.entry}
+          personId={personId}
+          documents={data?.documents}
+          onClose={close}
+          onSaved={doneAndReload}
+        />
       )}
       {dialog?.type === "upload" && (
         <UploadDialog addTo={dialog.addTo} personId={personId} onClose={close} onDone={doneAndReload} />

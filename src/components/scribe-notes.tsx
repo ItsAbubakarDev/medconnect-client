@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, ClipboardCopy, Flag, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCopy, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, messageOf } from "@/lib/api";
-import type { ScribeField, ScribeFlag, ScribeItem, ScribeNotes, ScribeSegment } from "@/lib/types";
+import type { ClinicalAlert, ScribeField, ScribeItem, ScribeNotes, ScribeSegment } from "@/lib/types";
 
-import { Alert, Badge, Button, Card, Field, Input, Textarea } from "./ui";
+import { AlertCard } from "./clinical/alert-card";
+import { Alert, Badge, Button, Card, Textarea } from "./ui";
 
 const FIELD_LABELS: Record<ScribeField, string> = {
   summary: "Summary",
@@ -20,7 +21,6 @@ const FIELD_LABELS: Record<ScribeField, string> = {
   follow_up: "Follow-up (as you said it)",
 };
 const FIELD_ORDER = Object.keys(FIELD_LABELS) as ScribeField[];
-const LABEL_TEXT: Record<string, string> = { uncertain: "uncertain", past: "in the past", family: "family member" };
 const SPEAKER: Record<string, string> = { doctor: "You", patient: "Patient", unknown: "Speaker" };
 const POLL_MS = 10_000;
 
@@ -56,86 +56,6 @@ function Evidence({ ids, segments }: { ids: string[]; segments: ScribeSegment[] 
         </li>
       ))}
     </ul>
-  );
-}
-
-function FlagRow({
-  flag,
-  locked,
-  onDecide,
-}: {
-  flag: ScribeFlag;
-  locked: boolean;
-  onDecide: (status: ScribeFlag["status"], note?: string) => Promise<void>;
-}) {
-  const [dismissing, setDismissing] = useState(false);
-  const [reason, setReason] = useState("");
-  return (
-    <li className="rounded-card-sm border border-warning-200 bg-warning-50 px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 font-semibold text-warning-800">
-            <Flag className="size-4 shrink-0" aria-hidden />
-            {flag.category}
-          </p>
-          <p className="mt-1 text-sm text-ink" dir="auto">
-            &ldquo;{flag.quote}&rdquo;
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
-            {SPEAKER[flag.speaker] ?? flag.speaker} at {at(flag.at_ms)}
-            {flag.labels.map((l) => ` · ${LABEL_TEXT[l] ?? l}`).join("")}
-            {flag.low_confidence && " · unclear audio: check with the patient"}
-          </p>
-          {flag.status !== "candidate" && (
-            <p className="mt-1 break-words text-xs font-semibold text-slate-700">
-              {flag.status === "acknowledged" ? "Acknowledged" : `Dismissed: ${flag.note}`}
-            </p>
-          )}
-        </div>
-        {!locked && flag.status === "candidate" && !dismissing && (
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => void onDecide("acknowledged")}>
-              Acknowledge
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setDismissing(true)}>
-              Dismiss
-            </Button>
-          </div>
-        )}
-        {!locked && flag.status !== "candidate" && (
-          <Button size="sm" variant="ghost" onClick={() => void onDecide("candidate")}>
-            Undo
-          </Button>
-        )}
-      </div>
-      {dismissing && (
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-          <Field label="Why doesn't it apply?" htmlFor={`dismiss-${flag.id}`} hint="At least 3 characters" className="min-w-0 flex-1">
-            <Input
-              id={`dismiss-${flag.id}`}
-              placeholder="e.g. already known and treated"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              maxLength={500}
-              autoFocus
-            />
-          </Field>
-          <div className="flex shrink-0 gap-2 sm:pb-5">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={reason.trim().length < 3}
-              onClick={() => void onDecide("dismissed", reason.trim()).then(() => setDismissing(false))}
-            >
-              Dismiss
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDismissing(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-    </li>
   );
 }
 
@@ -310,7 +230,8 @@ export function ScribeNotesPanel({ appointmentId }: { appointmentId: number }) {
   }
 
   const locked = notes.review_status === "reviewed" || busy;
-  const openFlags = notes.flags.filter((f) => f.status === "candidate").length;
+  const openFlags = notes.flags.filter((f) => f.status === "open").length;
+  const replaceFlag = (a: ClinicalAlert) => setNotes((n) => n && { ...n, flags: n.flags.map((f) => (f.id === a.id ? a : f)) });
   const accepted = notes.items.filter((i) => i.decision === "accepted" || i.decision === "edited").length;
 
   async function copy() {
@@ -350,16 +271,11 @@ export function ScribeNotesPanel({ appointmentId }: { appointmentId: number }) {
         {notes.flags.length ? (
           <ul className="space-y-2">
             {notes.flags.map((f) => (
-              <FlagRow
-                key={f.id}
-                flag={f}
-                locked={locked}
-                onDecide={(status, note) => send(`${base}/flags/${f.id}`, { status, note: note ?? null })}
-              />
+              <AlertCard key={f.id} alert={f} appointmentId={appointmentId} locked={locked} onChanged={replaceFlag} />
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-slate-600">None found by the rules.</p>
+          <p className="text-sm text-slate-600">None found by the rules or the AI model.</p>
         )}
       </section>
 
@@ -396,7 +312,7 @@ export function ScribeNotesPanel({ appointmentId }: { appointmentId: number }) {
             </Button>
             <p className="text-xs text-slate-600">
               {openFlags > 0
-                ? `Acknowledge or dismiss ${openFlags} flag${openFlags === 1 ? "" : "s"} first.`
+                ? `Acknowledge, resolve or dismiss ${openFlags} red flag${openFlags === 1 ? "" : "s"} first.`
                 : "Completing deletes the transcript; the notes and flags stay."}
             </p>
           </>
