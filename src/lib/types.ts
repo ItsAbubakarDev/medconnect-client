@@ -1240,6 +1240,8 @@ export interface ScribeSegment {
   end_ms: number;
   text: string;
   low_confidence: boolean;
+  // A line of the final transcript (re-transcribed after the call; the notes cite it).
+  final: boolean;
 }
 
 export type ScribeField =
@@ -1260,6 +1262,8 @@ export interface ScribeItem {
   seg_ids: string[];
   /** Every cited transcript line exists (and the doctor said it, for assessment/plan/follow-up). */
   supported: boolean;
+  /** Medicines and numbers in the line that none of its cited lines contains: shown as "Check: …". */
+  unverified_terms: string[];
   decision: "pending" | "accepted" | "edited" | "rejected";
   edited_text: string | null;
 }

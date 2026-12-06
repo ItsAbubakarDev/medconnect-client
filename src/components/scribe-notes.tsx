@@ -131,6 +131,15 @@ function ItemRow({
           )}
         </div>
       )}
+      {!editing && item.decision !== "edited" && item.unverified_terms.length > 0 && (
+        <p className="mt-1 flex items-start gap-1 text-xs text-warning-700">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>
+            Check: <span className="font-semibold">{item.unverified_terms.join(", ")}</span>{" "}
+            {item.unverified_terms.length === 1 ? "isn't" : "aren't"} in the lines this cites.
+          </span>
+        </p>
+      )}
       {item.seg_ids.length > 0 && segments.length > 0 && (
         <Button variant="ghost" size="sm" className="mt-1 -ms-3 text-xs" aria-expanded={showSource} onClick={() => setShowSource((v) => !v)}>
           {showSource ? "Hide what was said" : "Show what was said"}
