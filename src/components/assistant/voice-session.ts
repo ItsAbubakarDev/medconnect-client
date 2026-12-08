@@ -138,6 +138,82 @@ function log(message: string) {
   console.info(`[voice] ${message}`);
 }
 
+// ---- the speech detector's files
+
+/** Served from public/vad/. The engine (ONNX Runtime's WebAssembly) and the model are about
+ * 17 MB together: instant on localhost, minutes on a slow connection. */
+const VAD_PATH = "/vad/";
+const ENGINE_FILE = "ort-wasm-simd-threaded.wasm";
+const MODEL_FILE = "silero_vad_v5.onnx";
+const DOWNLOAD_MB = 17; // both files, unpacked (shown as "of about 17 MB")
+const SHOW_PROGRESS_AFTER_MS = 1000; // from the browser's cache it's done before this
+
+class DownloadError extends Error {}
+
+const progressListeners = new Set<(bytes: number) => void>();
+let downloaded = 0;
+/** One download per page: closing voice mode and opening it again carries on with it. */
+let detectorFiles: Promise<ArrayBuffer> | null = null;
+
+async function fetchCounting(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url).catch(() => null);
+  if (!response?.ok || !response.body) throw new DownloadError(`${url}: ${response ? response.status : "no connection"}`);
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read().catch(() => {
+      throw new DownloadError(`${url}: connection lost`);
+    });
+    if (done) break;
+    parts.push(value);
+    size += value.byteLength;
+    downloaded += value.byteLength;
+    progressListeners.forEach((listener) => listener(downloaded));
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.byteLength;
+  }
+  return bytes.buffer;
+}
+
+/** Downloads the engine and the model, reporting the bytes so far. Resolves with the engine;
+ * the model is then in the browser's cache, where the detector fetches it from. */
+function loadDetectorFiles(onProgress: (bytes: number) => void): { done: Promise<ArrayBuffer>; unsubscribe: () => void } {
+  progressListeners.add(onProgress);
+  if (!detectorFiles) {
+    downloaded = 0;
+    const started = performance.now();
+    detectorFiles = Promise.all([fetchCounting(VAD_PATH + ENGINE_FILE), fetchCounting(VAD_PATH + MODEL_FILE)])
+      .then(([engine]) => {
+        log(`speech detector files ready (${(downloaded / 1e6).toFixed(1)} MB in ${((performance.now() - started) / 1000).toFixed(1)} s)`);
+        return engine;
+      })
+      .catch((e) => {
+        detectorFiles = null; // the next try starts again
+        throw e;
+      });
+  }
+  return { done: detectorFiles, unsubscribe: () => progressListeners.delete(onProgress) };
+}
+
+const MIC_CONSTRAINTS: MediaStreamConstraints = {
+  audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+};
+
+async function openMicrophone(): Promise<MediaStream> {
+  const stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
+  // What the browser actually turned on (it may ignore a request on some devices).
+  const s = stream.getAudioTracks()[0]?.getSettings();
+  if (s) log(`microphone: echo cancellation ${s.echoCancellation}, noise suppression ${s.noiseSuppression}, auto gain ${s.autoGainControl}`);
+  return stream;
+}
+
+const closeMicrophone = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop());
+
 // ---- how things are said
 
 const EN_DAYS: Record<string, string> = {
@@ -626,6 +702,7 @@ export interface VoiceCallbacks {
 export class VoiceSession {
   private state: VoiceState = "off";
   private vad: MicVAD | null = null;
+  private mic: MediaStream | null = null; // open, not yet handed to the detector
   private recognition: Recognition | null = null;
   private recognitionRunning = false;
   private flushed: (() => void) | null = null;
@@ -729,25 +806,41 @@ export class VoiceSession {
   async start() {
     this.setState("starting");
     log("session starting");
+    // The microphone is asked for first, so the browser's prompt shows at once; the detector's
+    // files can take minutes to download on a slow connection. It's handed to the detector
+    // below; until then stop() or a failure closes it.
+    let files: ReturnType<typeof loadDetectorFiles> | null = null;
     try {
-      const { MicVAD } = await import("@ricky0123/vad-web");
-      if (this.stopped) return;
+      const mic = await openMicrophone();
+      if (this.stopped) {
+        closeMicrophone(mic);
+        return;
+      }
+      this.mic = mic;
+      const startedAt = performance.now();
+      files = loadDetectorFiles((bytes) => {
+        if (this.stopped || performance.now() - startedAt < SHOW_PROGRESS_AFTER_MS) return;
+        this.cb.onNotice(
+          `Downloading voice mode: ${(bytes / 1e6).toFixed(1)} of about ${DOWNLOAD_MB} MB. This is needed once; on a slow connection it can take a few minutes.`,
+        );
+      });
+      const [{ MicVAD }, engine] = await Promise.all([import("@ricky0123/vad-web"), files.done]);
+      files.unsubscribe();
+      if (this.stopped) return; // (its message stays: stop() has shown it)
+      this.cb.onNotice(this.voiceNote);
       this.vad = await MicVAD.new({
         model: "v5",
-        baseAssetPath: "/vad/",
-        onnxWASMBasePath: "/vad/",
+        baseAssetPath: VAD_PATH,
+        onnxWASMBasePath: VAD_PATH,
         ortConfig: (ort) => {
           ort.env.logLevel = "error";
           ort.env.wasm.numThreads = 1; // no cross-origin isolation needed
+          ort.env.wasm.wasmBinary = engine; // already downloaded above
         },
         getStream: async () => {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          });
-          // What the browser actually turned on (it may ignore a request on some devices).
-          const s = stream.getAudioTracks()[0]?.getSettings();
-          if (s) log(`microphone: echo cancellation ${s.echoCancellation}, noise suppression ${s.noiseSuppression}, auto gain ${s.autoGainControl}`);
-          return stream;
+          const stream = this.mic;
+          this.mic = null;
+          return stream ?? openMicrophone();
         },
         positiveSpeechThreshold: 0.5,
         negativeSpeechThreshold: 0.35,
@@ -770,13 +863,26 @@ export class VoiceSession {
       this.armIdle();
     } catch (e) {
       const denied = e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
+      const noMic = e instanceof DOMException && e.name === "NotFoundError";
       this.stop(
         denied
           ? "Microphone access was blocked. Allow the microphone for this site to use voice mode."
-          : "Voice mode couldn't start on this device.",
+          : noMic
+            ? "No microphone was found on this device."
+            : e instanceof DownloadError
+              ? "Voice mode couldn't download what it needs. Check your connection and try again."
+              : "Voice mode couldn't start on this device.",
         denied ? "microphone blocked" : `couldn't start (${e instanceof Error ? e.message : String(e)})`,
       );
+    } finally {
+      files?.unsubscribe();
+      this.closePendingMic();
     }
+  }
+
+  private closePendingMic() {
+    if (this.mic) closeMicrophone(this.mic);
+    this.mic = null;
   }
 
   /** End voice mode. `message` is shown to the patient (null: nothing to say); `reason` is logged. */
@@ -789,6 +895,7 @@ export class VoiceSession {
     this.turn = null;
     this.speaker.dispose();
     this.clearTimers();
+    this.closePendingMic(); // still downloading: the microphone goes off now, not when that ends
     if (this.recognition) {
       this.recognition.onend = null;
       this.recognition.onresult = null;

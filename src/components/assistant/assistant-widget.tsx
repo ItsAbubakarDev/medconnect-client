@@ -29,7 +29,7 @@ const VOICE_LANGUAGE_KEY = "mc_voice_language";
 
 const VOICE_LABELS: Record<VoiceState, string> = {
   off: "",
-  starting: "Starting the microphone…",
+  starting: "Getting ready…", // asking for the microphone, then (first time) downloading the speech detector
   listening: "Listening…",
   hearing: "Hearing you…",
   thinking: "Thinking…",
