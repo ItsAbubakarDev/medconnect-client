@@ -712,6 +712,8 @@ export interface AssistantStatus {
   family_history_access?: { person_id: number; full_name: string | null; history_access: boolean }[];
   /** Agreed to voice mode's notice (speech goes to the browser's speech service). */
   voice_consent: boolean;
+  /** ElevenLabs reads voice-mode replies aloud (false: the browser's own voices). */
+  spoken_replies?: boolean;
   daily_limit: number;
   used_today: number;
 }

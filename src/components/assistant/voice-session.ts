@@ -2,6 +2,8 @@
 
 import type { MicVAD } from "@ricky0123/vad-web";
 
+import { api, messageOf } from "@/lib/api";
+
 /**
  * Voice mode for the assistant: a hands-free conversation.
  *
@@ -11,9 +13,10 @@ import type { MicVAD } from "@ricky0123/vad-web";
  * - What they say is turned into text by the browser's speech recognition (in Chrome that's
  *   Google's service, in Edge Microsoft's: the patient agrees to that first) and sent as a
  *   normal chat message.
- * - The reply is read aloud as it's written (the browser's voices; the most natural one there
- *   is, e.g. Edge's "Online (Natural)" voices), a phrase or two at a time, one queued ahead so
- *   there are no gaps. No utterance is longer than MAX_CHUNK_CHARS: short sentences are
+ * - The reply is read aloud as it's written, a phrase or two at a time, one queued ahead so
+ *   there are no gaps: by ElevenLabs when the server has it set up (status.spoken_replies; each
+ *   phrase's text goes to the server, which returns its MP3), otherwise by the browser's voices
+ *   (the most natural one there is, e.g. Edge's "Online (Natural)" voices). No utterance is longer than MAX_CHUNK_CHARS: short sentences are
  *   merged up to it, a longer one is cut at a comma, a dash or a space (Chrome can stop a long
  *   utterance partway).
  * - Talking over it interrupts it, but only once the recogniser has heard real words that
@@ -281,8 +284,9 @@ function describeOutcome(o: ReplyOutcome): string {
 interface SpeakerEvents {
   /** An utterance of the current reply started playing. */
   onStart: () => void;
-  /** The voice chosen for the language (null: none), once the browser's list has loaded. */
-  onVoice: (voice: SpeechSynthesisVoice | null) => void;
+  /** The voice chosen for the language (null: none), once the browser's list has loaded;
+   * `cloud`: ElevenLabs reads the replies (no browser voice needed). */
+  onVoice: (voice: SpeechSynthesisVoice | null, cloud?: boolean) => void;
   /** An utterance failed to play; `recovered`: it's being said again with another voice. */
   onError: (reason: string, recovered: boolean) => void;
 }
@@ -310,6 +314,10 @@ export class Speaker {
   private failedVoices = new Set<string>();
   private language: VoiceLanguage = "ur";
   private lang = "ur-PK";
+  // ElevenLabs playback: the clip playing, the clips in order, and the requests to stop on cancel.
+  private audio: HTMLAudioElement | null = null;
+  private chain: Promise<void> = Promise.resolve();
+  private fetches = new AbortController();
   /** What it said recently (to recognise its own voice coming back through the microphone). */
   recent = "";
   lastSpokeAt = 0;
@@ -317,6 +325,8 @@ export class Speaker {
   constructor(
     language: VoiceLanguage,
     private events: SpeakerEvents,
+    /** ElevenLabs reads the replies (the server's /assistant/speech) instead of the browser. */
+    private cloud = false,
   ) {
     this.setLanguage(language);
     window.speechSynthesis.addEventListener?.("voiceschanged", this.pickVoice);
@@ -330,10 +340,12 @@ export class Speaker {
   setLanguage(language: VoiceLanguage) {
     this.language = language;
     this.lang = SPEECH_LANG[language];
-    this.pickVoice();
+    if (this.cloud) this.events.onVoice(null, true);
+    else this.pickVoice();
   }
 
   private pickVoice = () => {
+    if (this.cloud) return;
     const voices = window.speechSynthesis.getVoices().filter((v) => !this.failedVoices.has(v.voiceURI));
     const best = voices
       .map((v) => ({ v, score: voiceScore(v, this.lang) }))
@@ -355,7 +367,7 @@ export class Speaker {
 
   /** The voice for the language was found (false: replies are text only). */
   get hasVoice() {
-    return this.voice !== null;
+    return this.cloud || this.voice !== null;
   }
 
   feed(text: string) {
@@ -396,6 +408,7 @@ export class Speaker {
   }
 
   private say(text: string, retry = false) {
+    if (this.cloud) return this.sayCloud(text);
     if (!this.voice) {
       // No voice for the language: this part is shown as text only.
       this.miss(`no ${this.language === "ur" ? "Urdu" : "English"} voice`);
@@ -456,6 +469,70 @@ export class Speaker {
     window.speechSynthesis.speak(utterance);
   }
 
+  /** ElevenLabs: the phrase's MP3 is requested at once (so the next is ready when this one
+   * ends) and played after the ones before it. The same bookkeeping as the browser's voices:
+   * started, played to the end, or why not. */
+  private sayCloud(text: string) {
+    const generation = this.generation;
+    const clip = api<Blob>("/assistant/speech", {
+      method: "POST",
+      body: { text, language: this.language },
+      responseType: "blob",
+      signal: this.fetches.signal,
+    });
+    clip.catch(() => {}); // handled when its turn comes
+    this.pending += 1;
+    this.recent = `${this.recent} ${text}`.slice(-800);
+    this.lastSpokeAt = Date.now();
+    const finish = () => {
+      this.pending = Math.max(0, this.pending - 1);
+      this.lastSpokeAt = Date.now();
+      this.pump();
+      this.settle();
+    };
+    const fail = (reason: string) => {
+      this.miss(reason);
+      this.events.onError(reason, false);
+    };
+    this.chain = this.chain.then(async () => {
+      if (generation !== this.generation) return;
+      let blob: Blob;
+      try {
+        blob = await clip;
+      } catch (e) {
+        if (generation !== this.generation) return;
+        fail(`voice service: ${messageOf(e)}`);
+        return finish();
+      }
+      if (generation !== this.generation) return;
+      const url = URL.createObjectURL(blob);
+      let started = false;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const audio = new Audio(url);
+          this.audio = audio;
+          audio.onplaying = () => {
+            if (generation !== this.generation || started) return;
+            started = true;
+            this.played = true;
+            this.events.onStart();
+          };
+          audio.onended = () => resolve();
+          audio.onerror = () => reject(new Error("the audio couldn't be played"));
+          audio.play().catch(reject);
+        });
+        if (generation !== this.generation) return;
+        if (!started) this.miss("an utterance ended without playing");
+      } catch (e) {
+        if (generation !== this.generation) return;
+        fail(`playback error: ${messageOf(e)}`);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      finish();
+    });
+  }
+
   /** The reply's voice so far (all of it once idle() has resolved, or after cancel()). */
   outcome(): ReplyOutcome {
     const problem =
@@ -492,6 +569,13 @@ export class Speaker {
     this.buffer = "";
     this.ended = true;
     window.speechSynthesis.cancel();
+    // ElevenLabs: stop the clip, drop the requests, start a fresh queue (a clip cut off never
+    // ends, so the old queue just stays behind unused).
+    this.fetches.abort();
+    this.fetches = new AbortController();
+    this.audio?.pause();
+    this.audio = null;
+    this.chain = Promise.resolve();
     this.settle();
   }
 
@@ -570,6 +654,8 @@ export class VoiceSession {
   constructor(
     private language: VoiceLanguage,
     private cb: VoiceCallbacks,
+    /** ElevenLabs reads the replies (status.spoken_replies). */
+    cloudVoice = false,
   ) {
     this.speaker = new Speaker(language, {
       onStart: () => {
@@ -577,7 +663,14 @@ export class VoiceSession {
           this.setState("speaking");
         }
       },
-      onVoice: (voice) => {
+      onVoice: (voice, cloud) => {
+        if (cloud) {
+          log(`voice for ${this.language}: ElevenLabs`);
+          this.voiceNote = null;
+          this.replyNote = false;
+          this.cb.onNotice(null);
+          return;
+        }
         if (voice) log(`voice for ${this.language}: ${voice.name} (${voice.lang}${voice.localService ? ", on device" : ", online"})`);
         else log(`no voice for ${this.language}: replies are text only`);
         this.voiceNote = !voice
@@ -592,7 +685,7 @@ export class VoiceSession {
         log(`voice playback error: ${reason}${recovered ? " (trying another voice)" : ""}`);
         if (!recovered) this.showReplyNote(`Part of the reply couldn't be played aloud (${reason}). It's shown as text.`);
       },
-    });
+    }, cloudVoice);
   }
 
   private noVoiceNote() {

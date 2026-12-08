@@ -431,7 +431,7 @@ function AssistantPanel() {
       },
       sendTurn: ({ text, confirming, onText, signal }) =>
         sendRef.current(text, { language: voiceLanguageRef.current, confirming, onText, signal }),
-    });
+    }, status?.spoken_replies ?? false);
     voiceRef.current = session;
     await session.start();
   }
@@ -595,7 +595,7 @@ function AssistantPanel() {
                 <div className="mb-4 rounded-card-sm border border-line p-3">
                   <Checkbox
                     label="Voice mode allowed"
-                    hint="Your speech is turned into text by your browser's speech service (Google in Chrome, Microsoft in Edge). Untick to withdraw; you'll be asked again next time."
+                    hint={`Your speech is turned into text by your browser's speech service (Google in Chrome, Microsoft in Edge).${status.spoken_replies ? " Replies are read aloud by ElevenLabs." : ""} Untick to withdraw; you'll be asked again next time.`}
                     checked
                     onChange={() => {
                       voiceRef.current?.stop(null, "voice mode permission withdrawn");
@@ -774,6 +774,7 @@ function AssistantPanel() {
                 Speak naturally; pause when you&apos;re done. To interrupt, just talk (or say &quot;ruko&quot;), or press Stop
                 speaking. Say &quot;yes&quot; (ہاں) to confirm what it asks. Your speech is turned into text by your
                 browser&apos;s speech service (Google in Chrome, Microsoft in Edge).
+                {status?.spoken_replies && " Replies are read aloud by ElevenLabs."}
               </p>
             </div>
           )}
@@ -839,6 +840,12 @@ function AssistantPanel() {
             speech service — <span className="font-semibold text-ink">in Chrome, that&apos;s Google; in Edge, Microsoft</span> — so your words,
             including any health details you mention, are sent to it for that. The text is then handled like a typed message.
           </p>
+          {status?.spoken_replies && (
+            <p>
+              Replies are read aloud by <span className="font-semibold text-ink">ElevenLabs</span>: the text of each reply,
+              which may include health details, is sent to it to be turned into speech.
+            </p>
+          )}
           <p>
             Replies are read aloud, and you can talk over them. When the assistant prepares a booking, cancellation or new time,
             it asks you to confirm: a clear &quot;yes&quot; (ہاں) carries it out, &quot;no&quot; (نہیں) doesn&apos;t.
