@@ -17,16 +17,16 @@ const reassurance = [
  */
 export function AuthCard({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <Container className="py-8 sm:py-12 lg:py-16">
+    <Container className="py-4 sm:py-6 lg:py-8">
       <div className="grid gap-8 lg:grid-cols-2 lg:items-stretch lg:gap-12">
         <div className="mx-auto w-full max-w-md">
-          <div className="rounded-card border border-line bg-surface p-6 shadow-card sm:p-8">
+          <div className="rounded-card border border-line bg-surface p-5 shadow-card sm:p-8">
             <Logo />
-            <h1 className="text-h2 mt-6">{title}</h1>
+            <h1 className="text-h2 mt-5">{title}</h1>
             {subtitle && <p className="mt-1.5 text-slate-600">{subtitle}</p>}
-            <div className="mt-6">{children}</div>
+            <div className="mt-5">{children}</div>
           </div>
-          {footer && <div className="mt-6 text-center text-sm text-slate-600">{footer}</div>}
+          {footer && <div className="mt-4 text-center text-sm text-slate-600">{footer}</div>}
         </div>
 
         <aside className="relative hidden min-h-128 overflow-hidden rounded-card lg:block">

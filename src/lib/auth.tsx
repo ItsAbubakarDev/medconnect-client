@@ -30,7 +30,7 @@ interface AuthContextValue {
   profileLoaded: boolean;
   /** Sign in with an email address or a mobile number. */
   login(identifier: string, password: string): Promise<Session>;
-  register(contact: { email?: string; phone?: string }, password: string, role: Role): Promise<Session>;
+  register(contact: { email?: string; phone?: string }, password: string, role: Role, pmdcNumber?: string, fullName?: string): Promise<Session>;
   logout(): Promise<void>;
   /** Ends every session of this account (every device, this one included). */
   logoutAll(): Promise<void>;
@@ -171,8 +171,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (contact: { email?: string; phone?: string }, password: string, role: Role) => {
-      await api("/auth/register", { method: "POST", body: { ...contact, password, role }, auth: false });
+    async (contact: { email?: string; phone?: string }, password: string, role: Role, pmdcNumber?: string, fullName?: string) => {
+      // pmdc_number is required for doctors and refused for patients, so only send it for doctors.
+      const body = {
+        ...contact, password, role,
+        ...(role === "doctor" && pmdcNumber ? { pmdc_number: pmdcNumber } : {}),
+        ...(fullName ? { full_name: fullName } : {}),
+      };
+      await api("/auth/register", { method: "POST", body, auth: false });
       return login(contact.email || contact.phone || "", password);
     },
     [login],

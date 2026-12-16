@@ -7,29 +7,42 @@ import { Suspense, useState } from "react";
 import type { FormEvent } from "react";
 
 import { AuthCard } from "@/components/auth-card";
-import { Alert, Button, Field, Input, PageLoading, PasswordInput, SelectableCard } from "@/components/ui";
+import { Alert, Button, Field, Input, PageLoading, PasswordInput } from "@/components/ui";
 import { messageOf } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCountdown, useRetryCooldown } from "@/lib/use-retry-cooldown";
 import type { Role } from "@/lib/types";
 
-const roles: { value: Role; title: string; text: string; icon: typeof UserRound }[] = [
-  { value: "patient", title: "I'm a patient", text: "Find doctors and book consultations", icon: UserRound },
-  { value: "doctor", title: "I'm a doctor", text: "See patients — and book care for yourself too", icon: Stethoscope },
+const roles: { value: Role; label: string; icon: typeof UserRound }[] = [
+  { value: "patient", label: "I'm a patient", icon: UserRound },
+  { value: "doctor", label: "I'm a doctor", icon: Stethoscope },
 ];
+
+/**
+ * Registrations vary — medical and dental, provisional, older series — so the shape is not
+ * enforced here or on the server. Upper case only, which is how the PMDC register prints
+ * them; an admin checks the number against that register before the profile is verified.
+ */
+function cleanPmdc(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9/\- ]/g, "").slice(0, 30);
+}
 
 function RegisterForm() {
   const { register } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
   const [role, setRole] = useState<Role>(params.get("role") === "doctor" ? "doctor" : "patient");
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [pmdc, setPmdc] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const cooldown = useRetryCooldown(() => setError(null));
+
+  const isDoctor = role === "doctor";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -41,12 +54,26 @@ function RegisterForm() {
       setError("Enter an email address or a mobile number (or both).");
       return;
     }
+    if (isDoctor && pmdc.trim().length < 3) {
+      setError("Enter your PMDC registration number.");
+      return;
+    }
+    if (!fullName.trim()) {
+      setError("Enter your full name.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await register({ email: email.trim() || undefined, phone: phone.trim() || undefined }, password, role);
+      await register(
+        { email: email.trim() || undefined, phone: phone.trim() || undefined },
+        password,
+        role,
+        isDoctor ? pmdc.trim() : undefined,
+        fullName.trim(),
+      );
       // A name is required before booking (patients) and before being found (doctors).
-      router.replace(role === "doctor" ? "/doctor/profile?welcome=1" : "/patient/profile?welcome=1");
+      router.replace(isDoctor ? "/doctor/profile?welcome=1" : "/patient/profile?welcome=1");
     } catch (err) {
       setError(messageOf(err));
       cooldown.noteError(err);
@@ -57,7 +84,6 @@ function RegisterForm() {
   return (
     <AuthCard
       title="Create your account"
-      subtitle="Sign up as a patient or as a doctor."
       footer={
         <>
           Already have an account?{" "}
@@ -67,42 +93,96 @@ function RegisterForm() {
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold text-ink">I am registering as</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {roles.map(({ value, title, text, icon: Icon }) => (
-              <SelectableCard
-                key={value}
-                selected={role === value}
-                input={<input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} />}
+      <form onSubmit={submit} className="space-y-3.5">
+        {/* Two tabs with a thumb that slides between them, rather than two radio cards: it
+            says "one of two" in a third of the height, which keeps the form off the scroll. */}
+        <div role="radiogroup" aria-label="I am registering as" className="relative grid grid-cols-2 gap-1 rounded-card-sm bg-slate-100 p-1">
+          <span
+            aria-hidden
+            className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-[inherit] bg-surface shadow-sm transition-transform duration-300 ease-out motion-reduce:transition-none"
+            style={{ transform: isDoctor ? "translateX(calc(100% + 0.25rem))" : "translateX(0)" }}
+          />
+          {roles.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={role === value}
+              onClick={() => setRole(value)}
+              className={`relative z-10 flex items-center justify-center gap-2 rounded-[inherit] px-3 py-2.5 text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none ${
+                role === value ? "text-brand-700" : "text-slate-600 hover:text-ink"
+              }`}
+            >
+              <Icon className="size-4.5 shrink-0" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* The registration number sits beside the name for doctors rather than on a row of
+            its own: it is part of who they are, and it keeps the form off the scroll. */}
+        <div className={`grid gap-3.5 ${isDoctor ? "sm:grid-cols-2" : "sm:grid-cols-1"}`}>
+          <Field label="Full name" htmlFor="fullName" required>
+            <Input
+              id="fullName"
+              autoComplete="name"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder={isDoctor ? "Dr Adnan Hashmi" : "Ayesha Khan"}
+            />
+          </Field>
+          {/* Opens and closes on its own row rather than appearing all at once: 0fr → 1fr is the
+              one way to animate to a height the content decides. */}
+          <div
+            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+              isDoctor ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+            }`}
+          >
+            <div className="overflow-hidden">
+              <Field
+                label="PMDC number"
+                htmlFor="pmdc"
+                required
+                hint="We check it before you go live."
               >
-                <span className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-card-sm bg-brand-50 text-brand-700">
-                    <Icon className="size-5" aria-hidden />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-semibold text-ink">{title}</span>
-                    <span className="mt-0.5 block text-sm text-slate-600">{text}</span>
-                  </span>
-                </span>
-              </SelectableCard>
-            ))}
+                <Input
+                  id="pmdc"
+                  value={pmdc}
+                  onChange={(e) => setPmdc(cleanPmdc(e.target.value))}
+                  placeholder="949515-01-M"
+                  autoComplete="off"
+                  spellCheck={false}
+                  // Off the tab order and out of the a11y tree while collapsed, so patients
+                  // never land on a field they cannot see.
+                  tabIndex={isDoctor ? undefined : -1}
+                  aria-hidden={!isDoctor}
+                  required={isDoctor}
+                />
+              </Field>
+            </div>
           </div>
-        </fieldset>
-        <p className="text-sm text-slate-600">Sign up with your email, your mobile number, or both. You can sign in with either.</p>
-        <Field label="Email" htmlFor="email" hint="Optional if you give a mobile number.">
-          <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Field label="Mobile number" htmlFor="phone" hint="Optional if you give an email. e.g. 0300 1234567">
-          <Input id="phone" type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </Field>
-        <Field label="Password" htmlFor="password" hint="At least 8 characters.">
-          <PasswordInput id="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        <Field label="Confirm password" htmlFor="confirm">
-          <PasswordInput id="confirm" autoComplete="new-password" required minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        </Field>
+        </div>
+
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <Field label="Email" htmlFor="email">
+            <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label="Mobile number" htmlFor="phone">
+            <Input id="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="0300 1234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+        </div>
+
+
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <Field label="Password" htmlFor="password" hint="At least 8 characters.">
+            <PasswordInput id="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <Field label="Confirm password" htmlFor="confirm">
+            <PasswordInput id="confirm" autoComplete="new-password" required minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          </Field>
+        </div>
+
         {error && <Alert tone={cooldown.secondsLeft ? "warning" : "error"}>{error}</Alert>}
         <Button type="submit" className="w-full" size="lg" loading={submitting} disabled={cooldown.secondsLeft > 0}>
           {cooldown.secondsLeft
