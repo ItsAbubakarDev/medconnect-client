@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * MedConnect design tokens — the single source of truth for colour, type, spacing,
+ * Hamara Doctor design tokens — the single source of truth for colour, type, spacing,
  * radius, shadow, motion and stacking. Pages and components use these through
  * Tailwind utilities (bg-brand-600, rounded-card, shadow-raised, z-(--z-modal) …);
  * nothing should hard-code a hex value or a magic pixel number.
@@ -33,6 +33,10 @@
   --color-accent-700: #c2410c;
   --color-accent-800: #9a3412;
   --color-accent-900: #7c2d12;
+
+  /* Logo — the exact two colours of the Hamaradoctor mark. Only the logo uses these. */
+  --color-logo-teal: #107a61;
+  --color-logo-orange: #e75e0b;
 
   /* Ink — headings and strongest text */
   --color-ink: #0f172a;

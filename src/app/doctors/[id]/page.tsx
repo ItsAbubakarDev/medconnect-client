@@ -621,13 +621,13 @@ function DoctorProfile() {
                       {online ? (
                         onlineMethods.length ? (
                           <div className="space-y-1">
-                            <p className="text-sm text-slate-600">Online consultations are paid to MedConnect&apos;s account. After booking you&apos;ll see the account details and add your transaction reference.</p>
+                            <p className="text-sm text-slate-600">Online consultations are paid to Hamara Doctor&apos;s account. After booking you&apos;ll see the account details and add your transaction reference.</p>
                             {onlineMethods.map((m) => (
                               <Radio key={m.method} name="pay" label={m.label} checked={payWith === m.method} onChange={() => setMethod(m.method)} />
                             ))}
                           </div>
                         ) : (
-                          <p className="text-sm text-slate-600">MedConnect will tell you how to pay after booking.</p>
+                          <p className="text-sm text-slate-600">Hamara Doctor will tell you how to pay after booking.</p>
                         )
                       ) : (
                         <p className="text-sm text-slate-600">Pay {fee} at the clinic (cash).</p>
@@ -700,7 +700,7 @@ function DoctorProfile() {
                 <dt className="text-slate-500">Fee</dt>
                 <dd className="font-semibold text-ink">{fee}</dd>
                 <dt className="text-slate-500">Payment</dt>
-                <dd className="text-ink">{payWith ? METHOD_LABELS[payWith] : "—"}{online ? " (to MedConnect)" : ""}</dd>
+                <dd className="text-ink">{payWith ? METHOD_LABELS[payWith] : "—"}{online ? " (to Hamara Doctor)" : ""}</dd>
               </>
             )}
             {notes.trim() && (

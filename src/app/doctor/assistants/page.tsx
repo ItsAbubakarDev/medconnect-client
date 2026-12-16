@@ -85,7 +85,7 @@ function AssistantsPage() {
       <PageHeader
         eyebrow="Doctor dashboard"
         title="Assistants"
-        subtitle="Let a receptionist or assistant manage your appointments and schedule with their own MedConnect login. They never see medical records, consultation notes or prescriptions."
+        subtitle="Let a receptionist or assistant manage your appointments and schedule with their own Hamara Doctor login. They never see medical records, consultation notes or prescriptions."
       />
       {error && (
         <div className="mt-6">

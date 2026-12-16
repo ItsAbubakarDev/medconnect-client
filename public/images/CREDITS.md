@@ -1,7 +1,7 @@
 # Photo credits and replacement notes
 
 All photos are free-to-use Unsplash images (Unsplash License), downloaded and converted to WebP.
-They are generic healthcare imagery: none of these people are MedConnect doctors, and the site
+They are generic healthcare imagery: none of these people are Hamara Doctor doctors, and the site
 never presents them as such. Replace them with your own photography when you have it.
 
 | File | Used for | Source |
@@ -27,13 +27,13 @@ same name: specialties are icons centred on a transparent square, conditions are
 | --- | --- | --- |
 | cardiology-icon, pediatrics-icon, gynecology-icon, dentistry-icon, ent-icon, orthopedics-icon, neurology-icon, general-icon, eye-icon, psychiatry-meditation | Microsoft Fluent Emoji 3D (https://github.com/microsoft/fluentui-emoji), centred on a transparent square | MIT |
 | dermatology-acne-girl.webp | Supplied by the project owner (girl with acne illustration), cropped to its circle | **Unknown: confirm before public launch** |
-| gastroenterology-icon.webp | Original stomach drawing made for MedConnect in the same 3D style; editable SVG source sits next to it | Yours |
+| gastroenterology-icon.webp | Original stomach drawing made for Hamara Doctor in the same 3D style; editable SVG source sits next to it | Yours |
 
 ### Conditions (`conditions/*.webp`)
 
 | File | Source | Licence |
 | --- | --- | --- |
-| asthma, diabetes, dengue | Original drawings made for MedConnect; editable SVG sources sit next to them | Yours |
+| asthma, diabetes, dengue | Original drawings made for Hamara Doctor; editable SVG sources sit next to them | Yours |
 | blood-pressure.webp | Supplied by the project owner (heart with blood-pressure gauge) | **Unknown: confirm before public launch** |
 | headache.webp | Supplied by the project owner (woman with headache) | **Unknown: confirm before public launch** |
 | fever.webp | Supplied by the project owner (man with thermometer) | **Unknown: confirm before public launch** |

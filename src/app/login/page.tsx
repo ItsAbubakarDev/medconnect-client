@@ -44,10 +44,10 @@ function LoginForm() {
   return (
     <AuthCard
       title="Log in"
-      subtitle="Welcome back to MedConnect."
+      subtitle="Welcome back to Hamara Doctor."
       footer={
         <>
-          New to MedConnect?{" "}
+          New to Hamara Doctor?{" "}
           <Link href="/register" className="font-semibold text-brand-700 hover:underline">
             Create an account
           </Link>

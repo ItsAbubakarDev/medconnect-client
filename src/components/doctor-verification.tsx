@@ -26,7 +26,7 @@ function listOf(fields: string[]): string {
 const STEPS = ["Draft", "Submitted", "Verified"];
 
 /**
- * Where the doctor's profile stands with MedConnect's check: patients can find and book a
+ * Where the doctor's profile stands with Hamara Doctor's check: patients can find and book a
  * doctor only once an admin has verified their PMDC registration. Shows what to do next —
  * complete the profile, submit it, wait, fix and resubmit — and nothing once verified.
  */
@@ -61,14 +61,14 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
     body = (
       <Alert tone="error" title="Your profile is suspended.">
         {profile.verification_note && <p>Reason: {profile.verification_note}</p>}
-        <p className="mt-1">Patients can&apos;t find or book you. Contact MedConnect support to resolve this.</p>
+        <p className="mt-1">Patients can&apos;t find or book you. Contact Hamara Doctor support to resolve this.</p>
       </Alert>
     );
   } else if (status === "pending") {
     body = (
       <Alert tone="info" title="Your profile is under review.">
         <p>
-          MedConnect is checking your PMDC registration
+          Hamara Doctor is checking your PMDC registration
           {profile.verification_submitted_at ? ` (submitted ${formatDate(profile.verification_submitted_at.slice(0, 10))})` : ""}.
           Patients can find and book you once it&apos;s verified — you&apos;ll get a notification.
         </p>
@@ -102,7 +102,7 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
   } else {
     body = (
       <Alert tone="info" title="Your profile is ready to submit.">
-        <p>MedConnect checks your PMDC registration before patients can find and book you.</p>
+        <p>Hamara Doctor checks your PMDC registration before patients can find and book you.</p>
       </Alert>
     );
     actions = (
@@ -138,10 +138,10 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
           onClose={() => setConfirming(false)}
         >
           <p>
-            MedConnect checks your name and PMDC registration number ({profile.pmdc_number}) on the PMDC register. Until
+            Hamara Doctor checks your name and PMDC registration number ({profile.pmdc_number}) on the PMDC register. Until
             then, patients can&apos;t find or book you.
           </p>
-          <p>Once verified, your name and PMDC number can only be changed by contacting MedConnect support.</p>
+          <p>Once verified, your name and PMDC number can only be changed by contacting Hamara Doctor support.</p>
         </ConfirmDialog>
       )}
     </Card>

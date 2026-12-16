@@ -121,7 +121,7 @@ const CHECKS = [
   { Icon: ShieldCheck, text: "Only you and the other participant of this appointment can join." },
   {
     Icon: MonitorSmartphone,
-    text: "Once you're in, you can open other pages of MedConnect — the call keeps going in a small window. Closing or reloading the tab ends it.",
+    text: "Once you're in, you can open other pages of Hamara Doctor — the call keeps going in a small window. Closing or reloading the tab ends it.",
   },
 ];
 

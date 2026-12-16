@@ -64,13 +64,13 @@ function PaymentsPage() {
       <PageHeader
         eyebrow="Doctor dashboard"
         title="Payments"
-        subtitle="Fees for your appointments. In-clinic fees are paid to you at the clinic (mark them paid from your dashboard). Online consultations are paid to MedConnect, which passes the money on to you."
+        subtitle="Fees for your appointments. In-clinic fees are paid to you at the clinic (mark them paid from your dashboard). Online consultations are paid to Hamara Doctor, which passes the money on to you."
       />
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Paid" value={data ? money(data.paid_total) : "—"} icon={<Banknote aria-hidden />} tone="success" loading={loading} />
         <StatCard label="Still to be paid" value={data ? money(data.pending_total) : "—"} icon={<Hourglass aria-hidden />} tone="warning" loading={loading} />
         <StatCard
-          label="Online fees MedConnect holds for you"
+          label="Online fees Hamara Doctor holds for you"
           value={data ? money(data.unsettled_total) : "—"}
           icon={<Landmark aria-hidden />}
           tone="info"

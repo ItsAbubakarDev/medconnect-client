@@ -22,7 +22,7 @@ const columns: { title: string; links: { href: string; label: string }[] }[] = [
   {
     title: "For doctors",
     links: [
-      { href: "/register?role=doctor", label: "Join MedConnect" },
+      { href: "/register?role=doctor", label: "Join Hamara Doctor" },
       { href: "/login", label: "Doctor login" },
       { href: "/doctor/availability", label: "Manage availability" },
       { href: "/doctor/assistants", label: "Add an assistant" },
@@ -50,7 +50,7 @@ export function Footer() {
             </p>
             <p className="flex items-start gap-2 text-sm text-slate-600">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
-              Doctors are listed only after MedConnect checks their PMDC registration.
+              Doctors are listed only after Hamara Doctor checks their PMDC registration.
             </p>
           </div>
 
@@ -78,8 +78,8 @@ export function Footer() {
       </Container>
       <div className="border-t border-line">
         <Container className="flex flex-col items-center justify-between gap-2 py-4 text-xs text-slate-500 sm:flex-row">
-          <p>© MedConnect · Final Year Project</p>
-          <p>MedConnect helps you find and book doctors. It does not give medical advice. In an emergency, call 1122.</p>
+          <p>© Hamara Doctor · Final Year Project</p>
+          <p>Hamara Doctor helps you find and book doctors. It does not give medical advice. In an emergency, call 1122.</p>
         </Container>
       </div>
     </footer>

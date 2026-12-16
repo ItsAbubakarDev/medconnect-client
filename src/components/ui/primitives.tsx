@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
 /*
- * Core primitives of the MedConnect kit. Every colour, radius and shadow comes from the
+ * Core primitives of the Hamara Doctor kit. Every colour, radius and shadow comes from the
  * tokens in app/globals.css. Interactive elements are at least 44px tall at md size so
  * they're comfortable to tap; `sm` is for dense rows and is still 40px.
  */

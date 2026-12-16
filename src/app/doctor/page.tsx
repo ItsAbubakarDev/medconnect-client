@@ -175,7 +175,7 @@ function AppointmentRow({
           {payment && payment.collector === "medconnect" && payment.status === "paid" && (
             <p className="mt-1 flex items-start gap-1.5 text-sm text-success-700">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>Paid online to MedConnect{payment.settled_at ? " · settled with you" : " · held for you until settlement"}.</span>
+              <span>Paid online to Hamara Doctor{payment.settled_at ? " · settled with you" : " · held for you until settlement"}.</span>
             </p>
           )}
           {appointment.follow_up && (
@@ -602,7 +602,7 @@ function DoctorDashboard() {
       {me?.specialty_needs_update && (
         <div className="mt-6">
           <Alert tone="warning">
-            Please choose your specialty from MedConnect&apos;s list, so patients searching by specialty find you.{" "}
+            Please choose your specialty from Hamara Doctor&apos;s list, so patients searching by specialty find you.{" "}
             <Link href="/doctor/profile" className="font-semibold underline">Edit profile</Link>
           </Alert>
         </div>

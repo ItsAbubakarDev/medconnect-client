@@ -224,7 +224,7 @@ function DoctorSearch() {
   const setFilter = (changes: Record<string, string>) => router.push(hrefWith(changes), { scroll: false });
 
   // "near me" (from the search bar or the button): ask the browser where the patient is. The
-  // position is only sent with this search; MedConnect doesn't keep it.
+  // position is only sent with this search; Hamara Doctor doesn't keep it.
   const wantsNear = params.get("near") === "1";
   function locate() {
     if (!("geolocation" in navigator)) {
@@ -463,7 +463,7 @@ function DoctorSearch() {
 
           <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
             <ShieldCheck className="size-4 shrink-0 text-success-600" aria-hidden />
-            Every doctor listed is PMDC-verified by MedConnect.
+            Every doctor listed is PMDC-verified by Hamara Doctor.
           </p>
 
           {showMap && (

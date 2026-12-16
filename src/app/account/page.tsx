@@ -376,7 +376,7 @@ function AccountPage() {
           onConfirm={becomeDoctor}
           onClose={() => setConfirming(null)}
         >
-          <p>You&apos;ll get a draft doctor profile to complete and submit for verification. Patients can find you once MedConnect has checked your PMDC registration.</p>
+          <p>You&apos;ll get a draft doctor profile to complete and submit for verification. Patients can find you once Hamara Doctor has checked your PMDC registration.</p>
           <p>Your patient side — profile, family and appointments — stays as it is.</p>
         </ConfirmDialog>
       )}

@@ -23,7 +23,7 @@ const steps: { title: string; text: string; art: IllustrationName }[] = [
 ];
 
 const benefits = [
-  { icon: ShieldCheck, title: "PMDC-verified doctors", text: "MedConnect checks every doctor's registration with the Pakistan Medical & Dental Council before patients can find them." },
+  { icon: ShieldCheck, title: "PMDC-verified doctors", text: "Hamara Doctor checks every doctor's registration with the Pakistan Medical & Dental Council before patients can find them." },
   { icon: Lock, title: "Your records stay private", text: "You choose what a doctor can see of your health record, appointment by appointment, and you can stop sharing at any time." },
   { icon: Users, title: "Your family's care in one place", text: "Book for your parents or children, and keep everyone's appointments, records and prescriptions together." },
 ];
@@ -35,7 +35,7 @@ const faqs = [
   },
   {
     q: "Are the doctors verified?",
-    a: "Yes. A doctor is listed only after MedConnect checks their registration with the Pakistan Medical & Dental Council (PMDC). Verified doctors carry the green \"PMDC verified\" badge.",
+    a: "Yes. A doctor is listed only after Hamara Doctor checks their registration with the Pakistan Medical & Dental Council (PMDC). Verified doctors carry the green \"PMDC verified\" badge.",
   },
   {
     q: "How do online consultations work?",
@@ -174,7 +174,7 @@ export default function HomePage() {
       {/* ------------------------------------------------------ How it works */}
       <section className="border-y border-line bg-surface-tint">
         <Container className="section-y">
-          <SectionHeading title="How MedConnect works" subtitle="From search to consultation in four steps." size="lg" />
+          <SectionHeading title="How Hamara Doctor works" subtitle="From search to consultation in four steps." size="lg" />
           <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((step, i) => (
               <li key={step.title} className="relative flex flex-col rounded-card border border-line bg-surface p-5 shadow-card">
@@ -202,7 +202,7 @@ export default function HomePage() {
             <p className="text-eyebrow text-brand-200">Trusted care</p>
             <h2 className="text-h2 mt-2 text-white">Care you can check, from doctors you can trust</h2>
             <p className="mt-3 max-w-xl text-brand-100">
-              Every doctor on MedConnect is checked against the PMDC register. Ratings come only from patients who completed a visit. Your health record is shared only when you say so.
+              Every doctor on Hamara Doctor is checked against the PMDC register. Ratings come only from patients who completed a visit. Your health record is shared only when you say so.
             </p>
             <div className="mt-8">
               <HomeStats />
@@ -230,7 +230,7 @@ export default function HomePage() {
       {/* --------------------------------------------------------- Benefits */}
       <section>
         <Container className="section-y">
-          <SectionHeading title="Why patients choose MedConnect" size="lg" />
+          <SectionHeading title="Why patients choose Hamara Doctor" size="lg" />
           <ul className="mt-8 grid gap-4 md:grid-cols-3">
             {benefits.map((b) => {
               const Icon = b.icon;

@@ -22,7 +22,7 @@ export interface Appointment {
   slot_id: number;
   status: AppointmentStatus;
   notes: string | null;
-  cancelled_by: Role | "admin" | null; // "admin": MedConnect (e.g. the doctor was suspended)
+  cancelled_by: Role | "admin" | null; // "admin": Hamara Doctor (e.g. the doctor was suspended)
   cancellation_reason: CancellationReason | null;
   cancellation_note: string | null;
   completed_at: string | null;
@@ -123,7 +123,7 @@ export interface DoctorPublic {
   area: string | null;
   clinic_address: string | null;
   offers_online: boolean;
-  pmdc_verified: boolean; // checked by MedConnect against the PMDC register
+  pmdc_verified: boolean; // checked by Hamara Doctor against the PMDC register
   rating_average: number | null; // one decimal; null = no reviews yet ("New")
   review_count: number;
   /** The earliest free, bookable time; null = none within the booking window. */

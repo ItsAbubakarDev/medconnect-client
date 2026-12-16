@@ -102,7 +102,7 @@ function Documents() {
     <Card as="section">
       <h2 className="text-h3">Verification documents</h2>
       <p className="mt-1 text-sm text-slate-600">
-        A copy of your degree or PMDC certificate (PDF or photo). Only you and MedConnect&apos;s reviewers see these.
+        A copy of your degree or PMDC certificate (PDF or photo). Only you and Hamara Doctor&apos;s reviewers see these.
       </p>
       {docs === null && !error && (
         <div className="mt-4 space-y-3" role="status" aria-label="Loading documents">
@@ -200,7 +200,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
   const snapshot = JSON.stringify([form, languages, conditions, procedures]);
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
   const locked = new Set(profile.locked_fields ?? []);
-  const lockedHint = "Verified by MedConnect. To change it, contact MedConnect support.";
+  const lockedHint = "Verified by Hamara Doctor. To change it, contact Hamara Doctor support.";
   useLeaveGuard(snapshot !== savedSnapshot);
 
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -258,7 +258,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
     <div className="space-y-6">
       {welcome && profile.missing_fields.length > 0 && (
         <Alert tone="info">
-          Welcome to MedConnect! Fill in your profile, upload a verification document, add where you consult (Clinics &amp; fees)
+          Welcome to Hamara Doctor! Fill in your profile, upload a verification document, add where you consult (Clinics &amp; fees)
           and set your hours, then submit your profile for review from your dashboard.
         </Alert>
       )}
@@ -305,7 +305,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
           </Field>
           {needsUpdate && (
             <div className="sm:col-span-2">
-              <Alert tone="warning">Your specialty &ldquo;{profile.specialty}&rdquo; isn&apos;t on MedConnect&apos;s list. Please choose the closest one above.</Alert>
+              <Alert tone="warning">Your specialty &ldquo;{profile.specialty}&rdquo; isn&apos;t on Hamara Doctor&apos;s list. Please choose the closest one above.</Alert>
             </div>
           )}
           <Field label="Sub-specialty" htmlFor="sub_specialty" hint="Optional, e.g. Interventional cardiology">
@@ -345,7 +345,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
 
           <h2 className="border-t border-line pt-5 text-h3 sm:col-span-2">PMDC registration</h2>
           <Field label="PMDC registration number" htmlFor="pmdc_number"
-            hint={locked.has("pmdc_number") ? lockedHint : "MedConnect checks it on the PMDC register. Printed on your prescriptions."}>
+            hint={locked.has("pmdc_number") ? lockedHint : "Hamara Doctor checks it on the PMDC register. Printed on your prescriptions."}>
             <Input id="pmdc_number" maxLength={30} pattern="[A-Za-z0-9/\- ]*" placeholder="e.g. 12345-P" value={form.pmdc_number}
               onChange={set("pmdc_number")} readOnly={locked.has("pmdc_number")} className={locked.has("pmdc_number") ? "bg-surface-tint text-slate-600" : undefined} />
           </Field>

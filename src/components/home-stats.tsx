@@ -12,7 +12,7 @@ import { Skeleton } from "./ui";
 
 /*
  * Live numbers from the API (no made-up marketing figures): verified doctors listed,
- * specialties, hospitals and clinics, and the cities MedConnect covers.
+ * specialties, hospitals and clinics, and the cities Hamara Doctor covers.
  */
 export function HomeStats() {
   const ref = useDiscovery();

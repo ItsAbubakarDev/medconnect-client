@@ -15,7 +15,7 @@ import "./globals.css";
 const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "MedConnect — Book doctors and consult online", template: "%s · MedConnect" },
+  title: { default: "Hamara Doctor — Book doctors and consult online", template: "%s · Hamara Doctor" },
   description: "Find doctors, book appointments and consult them by video.",
 };
 

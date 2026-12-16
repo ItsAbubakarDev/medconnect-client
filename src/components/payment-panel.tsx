@@ -40,8 +40,8 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 /**
- * Paying for an online consultation: MedConnect's one account (JazzCash / Easypaisa / bank),
- * then the transaction reference, which MedConnect checks. In-clinic fees are paid at the
+ * Paying for an online consultation: Hamara Doctor's one account (JazzCash / Easypaisa / bank),
+ * then the transaction reference, which Hamara Doctor checks. In-clinic fees are paid at the
  * clinic and only shown here.
  */
 export function PaymentPanel({ appointment, onChanged }: { appointment: Appointment; onChanged: () => void }) {
@@ -73,14 +73,14 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
       <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-success-800">
         <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
-          {p.status === "paid" ? `Paid ${amount} to MedConnect.` : `Refunded ${formatFee(p.refunded_amount ?? p.amount)}.`}
+          {p.status === "paid" ? `Paid ${amount} to Hamara Doctor.` : `Refunded ${formatFee(p.refunded_amount ?? p.amount)}.`}
           {p.refund_due && " Your refund is on its way."}
         </span>
       </p>
     );
   }
   if (closed || p.status === "cancelled") {
-    return p.refund_due ? <p className="mt-2 text-sm text-slate-600">MedConnect will refund your payment.</p> : null;
+    return p.refund_due ? <p className="mt-2 text-sm text-slate-600">Hamara Doctor will refund your payment.</p> : null;
   }
   const accounts = ref?.payments.online_methods ?? [];
   const chosen = (method || (accounts.some((a) => a.method === p.method) ? p.method : accounts[0]?.method)) as PaymentMethod | undefined;
@@ -119,7 +119,7 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
             </Button>
           }
         >
-          Thank you — MedConnect is checking your {METHOD_LABELS[p.method]} payment of {amount} (reference{" "}
+          Thank you — Hamara Doctor is checking your {METHOD_LABELS[p.method]} payment of {amount} (reference{" "}
           <span className="break-all font-mono font-semibold">{p.reference}</span>).
         </Alert>
       </Card>
@@ -135,7 +135,7 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-base font-semibold text-ink">Pay {amount} for this online consultation</p>
-          <p className="text-sm text-slate-600">Send the fee to MedConnect&apos;s account, then paste the transaction reference here.</p>
+          <p className="text-sm text-slate-600">Send the fee to Hamara Doctor&apos;s account, then paste the transaction reference here.</p>
         </div>
       </div>
       <Stepper steps={STEPS} current={current} className="mt-4" />
@@ -145,7 +145,7 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
         </Alert>
       )}
       {accounts.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-600">MedConnect will contact you with payment details.</p>
+        <p className="mt-3 text-sm text-slate-600">Hamara Doctor will contact you with payment details.</p>
       ) : (
         <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2">
           <Field label="Pay with" htmlFor={`pm-${appointment.id}`}>
@@ -159,7 +159,7 @@ export function PaymentPanel({ appointment, onChanged }: { appointment: Appointm
           </Field>
           {account && (
             <div className="rounded-card-sm border border-line bg-surface p-3 text-sm text-slate-700">
-              <p className="text-xs font-medium text-slate-500">Send to MedConnect&apos;s account</p>
+              <p className="text-xs font-medium text-slate-500">Send to Hamara Doctor&apos;s account</p>
               <p className="break-words font-semibold text-ink">{account.account_title}</p>
               <div className="mt-1 flex items-center gap-2">
                 <p className="min-w-0 break-all font-mono text-base text-ink">{account.account_number}</p>

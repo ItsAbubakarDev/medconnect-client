@@ -1,5 +1,5 @@
 /*
- * The MedConnect UI kit, one import for every page:
+ * The Hamara Doctor UI kit, one import for every page:
  *   import { Button, Card, Dialog, Tabs, … } from "@/components/ui";
  *
  * Tokens live in app/globals.css. Pieces are split by concern under components/ui/.

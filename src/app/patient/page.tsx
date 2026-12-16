@@ -431,7 +431,7 @@ function AppointmentItem({
           <p>This can&apos;t be undone — to see them, you&apos;d need to book again (the time may be taken by then).</p>
           {requested && <p>Your request to move it to {requestedWhen} is withdrawn with it.</p>}
           {appointment.payment?.status === "paid" && appointment.payment.collector === "medconnect" && (
-            <p>MedConnect will refund your online payment.</p>
+            <p>Hamara Doctor will refund your online payment.</p>
           )}
           <Field label="Reason (optional, for the doctor)" htmlFor={`cancel-note-${appointment.id}`}>
             <Textarea id={`cancel-note-${appointment.id}`} rows={2} maxLength={500} value={cancelNote} onChange={(e) => setCancelNote(e.target.value)} />

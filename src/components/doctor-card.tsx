@@ -44,10 +44,10 @@ export function OnlineBadge() {
   );
 }
 
-/** MedConnect checked this doctor's registration on the PMDC register before listing them. */
+/** Hamara Doctor checked this doctor's registration on the PMDC register before listing them. */
 export function VerifiedBadge() {
   return (
-    <Badge tone="success" icon={<ShieldCheck aria-hidden />} title="MedConnect checked this doctor's registration with the Pakistan Medical & Dental Council">
+    <Badge tone="success" icon={<ShieldCheck aria-hidden />} title="Hamara Doctor checked this doctor's registration with the Pakistan Medical & Dental Council">
       PMDC verified
     </Badge>
   );

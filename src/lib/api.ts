@@ -234,7 +234,7 @@ export async function api<T>(
       });
     } catch (e) {
       if (signal?.aborted) throw e;
-      throw new ApiError(0, "Can't reach the MedConnect server. Make sure the backend is running.");
+      throw new ApiError(0, "Can't reach the Hamara Doctor server. Make sure the backend is running.");
     }
   };
 
@@ -264,7 +264,7 @@ export async function apiStream(path: string, body: unknown, signal?: AbortSigna
       return await fetch(`${API_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body), signal });
     } catch (e) {
       if (signal?.aborted) throw e;
-      throw new ApiError(0, "Can't reach the MedConnect server. Make sure the backend is running.");
+      throw new ApiError(0, "Can't reach the Hamara Doctor server. Make sure the backend is running.");
     }
   };
   const res = await withSession(send, true);

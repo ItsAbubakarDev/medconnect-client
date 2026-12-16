@@ -70,7 +70,7 @@ function ProfileForm({ profile, welcome }: { profile: PatientProfile; welcome: b
 
   return (
     <div className="space-y-6">
-      {welcome && !hasName && <Alert tone="info">Welcome to MedConnect! Add your name to start booking appointments.</Alert>}
+      {welcome && !hasName && <Alert tone="info">Welcome to Hamara Doctor! Add your name to start booking appointments.</Alert>}
       <Card as="section">
         <h2 className="text-h4 text-ink">Photo</h2>
         <p className="mt-1 text-sm text-slate-600">Seen only by you and your doctors.</p>

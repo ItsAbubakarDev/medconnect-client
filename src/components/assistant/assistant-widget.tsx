@@ -522,11 +522,11 @@ function AssistantPanel() {
           ref={launcherRef}
           type="button"
           onClick={openPanel}
-          aria-label="Open the MedConnect assistant"
+          aria-label="Open the Hamara Doctor assistant"
           className="fixed right-4 bottom-(--float-bottom) z-(--z-fixed) flex min-h-12 items-center gap-2 rounded-full bg-brand-700 px-4 py-3 font-semibold text-white shadow-raised transition-[background-color,transform] duration-150 hover:bg-brand-800 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           <MessageCircle className="size-6" aria-hidden />
-          <span className="hidden sm:inline">Ask MedConnect</span>
+          <span className="hidden sm:inline">Ask Hamara Doctor</span>
         </button>
       )}
 
@@ -536,13 +536,13 @@ function AssistantPanel() {
           tabIndex={-1}
           role="dialog"
           aria-modal={isPhone ? "true" : undefined}
-          aria-label="MedConnect assistant"
+          aria-label="Hamara Doctor assistant"
           className="fixed inset-0 z-(--z-overlay) flex flex-col bg-white outline-none sm:inset-auto sm:right-4 sm:bottom-(--float-bottom) sm:h-[min(42rem,calc(100dvh-6rem))] sm:w-[25rem] sm:rounded-card sm:border sm:border-line sm:shadow-overlay"
         >
           <header className="flex items-center gap-1 border-b border-line ps-4 pe-2 py-2.5">
             <AssistantAvatar />
             <div className="ms-1 min-w-0 flex-1">
-              <h2 className="truncate font-bold text-ink">MedConnect assistant</h2>
+              <h2 className="truncate font-bold text-ink">Hamara Doctor assistant</h2>
               <p className="truncate text-xs text-slate-500">Finds doctors and manages your appointments</p>
             </div>
             <IconButton
