@@ -193,8 +193,8 @@ function Cards({
  */
 export function AssistantWidget() {
   const isClient = useIsClient();
-  const { session } = useAuth();
-  if (!isClient || session?.role !== "patient") return null;
+  const { session, needsVerification } = useAuth();
+  if (!isClient || session?.role !== "patient" || needsVerification) return null;
   // Keyed by the patient: signing in as someone else starts from a clean slate.
   return <AssistantPanel key={session.userId} />;
 }

@@ -42,8 +42,8 @@ function Verified({ at }: { at: string | null }) {
 
 const ROLE_ICONS: Record<Role, typeof UserRound> = { patient: UserRound, doctor: Stethoscope };
 
-/** Confirm an email or number with a 6-digit code. */
-function VerifyContact({ channel, onDone }: { channel: "email" | "phone"; onDone: (a: Account) => void }) {
+/** Confirm the account's email with a 6-digit code. */
+function VerifyEmail({ onDone }: { onDone: (a: Account) => void }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,7 +53,7 @@ function VerifyContact({ channel, onDone }: { channel: "email" | "phone"; onDone
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ sent_to: string }>("/auth/verify/send", { method: "POST", body: { channel } });
+      const r = await api<{ sent_to: string }>("/auth/verify/send", { method: "POST", body: { channel: "email" } });
       setSentTo(r.sent_to);
     } catch (e) {
       setError(messageOf(e));
@@ -67,7 +67,7 @@ function VerifyContact({ channel, onDone }: { channel: "email" | "phone"; onDone
     setBusy(true);
     setError(null);
     try {
-      onDone(await api<Account>("/auth/verify/confirm", { method: "POST", body: { channel, code: code.trim() } }));
+      onDone(await api<Account>("/auth/verify/confirm", { method: "POST", body: { channel: "email", code: code.trim() } }));
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -79,17 +79,17 @@ function VerifyContact({ channel, onDone }: { channel: "email" | "phone"; onDone
     <div className="mt-3 rounded-card-sm border border-line bg-surface-tint p-4">
       {!sentTo ? (
         <Button size="sm" variant="secondary" onClick={send} loading={busy}>
-          {busy ? "Sending…" : `Send a code to confirm this ${channel === "email" ? "email" : "number"}`}
+          {busy ? "Sending…" : "Send a code to confirm this email"}
         </Button>
       ) : (
         <form onSubmit={confirm} className="flex flex-wrap items-end gap-3">
           <Field
             label={`Code sent to ${sentTo}`}
-            htmlFor={`code-${channel}`}
-            hint="Printed in the backend terminal until SMS/email delivery is set up."
+            htmlFor="code-email"
+            hint="It can take a minute to arrive. Check your spam folder too."
             className="min-w-0 flex-1 basis-56"
           >
-            <Input id={`code-${channel}`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" required value={code} onChange={(e) => setCode(e.target.value)} />
+            <Input id="code-email" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" required value={code} onChange={(e) => setCode(e.target.value)} />
           </Field>
           <Button type="submit" loading={busy}>
             {busy ? "Checking…" : "Confirm"}
@@ -231,10 +231,9 @@ function AccountPage() {
   return (
     <Container size="narrow" className="py-8 lg:py-10">
       <PageHeader title="Account" subtitle="How you sign in, what your account can do, and the doctors you assist." />
-      {(error || me.needs_verification) && (
-        <div className="mt-6 space-y-3">
-          {error && <Alert tone="error">{error}</Alert>}
-          {me.needs_verification && <Alert tone="warning">Please confirm your mobile number or email before booking an appointment.</Alert>}
+      {error && (
+        <div className="mt-6">
+          <Alert tone="error">{error}</Alert>
         </div>
       )}
 
@@ -247,7 +246,7 @@ function AccountPage() {
               <span className="min-w-0 break-all font-medium text-ink">{me.email ?? "—"}</span>
               {me.email && <Verified at={me.email_verified_at} />}
             </dd>
-            {me.email && !me.email_verified_at && <VerifyContact channel="email" onDone={changed} />}
+            {me.email && !me.email_verified_at && <VerifyEmail onDone={changed} />}
           </div>
           <div>
             <dt className="text-sm text-slate-500">Mobile number</dt>
@@ -255,7 +254,7 @@ function AccountPage() {
               <span className="min-w-0 break-all font-medium text-ink">{me.phone ?? "—"}</span>
               {me.phone && <Verified at={me.phone_verified_at} />}
             </dd>
-            {me.phone && !me.phone_verified_at && <VerifyContact channel="phone" onDone={changed} />}
+            {/* No way to confirm a number yet: there's no SMS provider to send the code. */}
           </div>
         </dl>
         {editing ? (

@@ -10,7 +10,8 @@ import type { Role } from "@/lib/types";
 import { Button, ButtonLink, Container, EmptyState, PageLoading } from "./ui";
 
 /**
- * Client-side gate for signed-in pages (the API enforces the same rules). An account holding
+ * Client-side gate for signed-in pages (the API enforces the same rules). An account that
+ * hasn't entered its emailed code goes to /verify first. An account holding
  * the page's role is switched to that view (opening a doctor page shows the doctor side).
  * `allowAssistant`: doctor pages an assistant may use while working for a doctor.
  */
@@ -23,7 +24,7 @@ export function RequireRole({
   allowAssistant?: boolean;
   children: ReactNode;
 }) {
-  const { status, session, setView } = useAuth();
+  const { status, session, needsVerification, setView } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -32,8 +33,11 @@ export function RequireRole({
     if (status === "anonymous") {
       const here = window.location.pathname + window.location.search;
       router.replace(`/login?next=${encodeURIComponent(here)}`);
+    } else if (needsVerification) {
+      const here = window.location.pathname + window.location.search;
+      router.replace(`/verify?next=${encodeURIComponent(here)}`);
     }
-  }, [status, router]);
+  }, [status, needsVerification, router]);
 
   const assistantHere = session?.view === "assistant" && role === "doctor" && allowAssistant;
   const needsSwitch = !!(session && role && session.role !== role && session.roles.includes(role));
@@ -43,7 +47,7 @@ export function RequireRole({
     if (needsSwitch && role) setView(role);
   }, [needsSwitch, role, setView]);
 
-  if (status !== "authenticated" || !session || needsSwitch) return <PageLoading />;
+  if (status !== "authenticated" || !session || needsVerification || needsSwitch) return <PageLoading />;
 
   if (assistantBlocked) {
     return (

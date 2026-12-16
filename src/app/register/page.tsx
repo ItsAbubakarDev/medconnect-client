@@ -50,8 +50,8 @@ function RegisterForm() {
       setError("Passwords don't match.");
       return;
     }
-    if (!email.trim() && !phone.trim()) {
-      setError("Enter an email address or a mobile number (or both).");
+    if (!email.trim()) {
+      setError("Enter your email address. We send your confirmation code there.");
       return;
     }
     if (isDoctor && pmdc.trim().length < 3) {
@@ -66,14 +66,16 @@ function RegisterForm() {
     setError(null);
     try {
       await register(
-        { email: email.trim() || undefined, phone: phone.trim() || undefined },
+        { email: email.trim(), phone: phone.trim() || undefined },
         password,
         role,
         isDoctor ? pmdc.trim() : undefined,
         fullName.trim(),
       );
-      // A name is required before booking (patients) and before being found (doctors).
-      router.replace(isDoctor ? "/doctor/profile?welcome=1" : "/patient/profile?welcome=1");
+      // First the emailed code; then the profile, which needs finishing before booking
+      // (patients) and before being found (doctors).
+      const profile = isDoctor ? "/doctor/profile?welcome=1" : "/patient/profile?welcome=1";
+      router.replace(`/verify?next=${encodeURIComponent(profile)}`);
     } catch (err) {
       setError(messageOf(err));
       cooldown.noteError(err);
@@ -165,10 +167,10 @@ function RegisterForm() {
         </div>
 
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <Field label="Email" htmlFor="email">
-            <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Field label="Email" htmlFor="email" required hint="We'll send a code here.">
+            <Input id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Mobile number" htmlFor="phone">
+          <Field label="Mobile number" htmlFor="phone" optional>
             <Input id="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="0300 1234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </Field>
         </div>

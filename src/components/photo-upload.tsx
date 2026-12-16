@@ -4,6 +4,7 @@ import { Camera, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { api, API_URL, messageOf } from "@/lib/api";
+import { initials } from "@/lib/format";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { Alert, Avatar, Button } from "./ui";
@@ -82,7 +83,7 @@ export function PhotoUpload({
 
   return (
     <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:text-left">
-      <Avatar text={name || "?"} src={shown} alt={shown ? `Photo of ${name}` : ""} size="xl" />
+      <Avatar text={initials(name).charAt(0)} src={shown} alt={shown ? `Photo of ${name}` : ""} size="xl" />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
           <Button type="button" variant="secondary" loading={busy} icon={<Camera aria-hidden />} onClick={() => input.current?.click()}>
@@ -126,7 +127,7 @@ export function PhotoUpload({
       </div>
       {confirmRemove && (
         <ConfirmDialog title="Remove the photo?" confirmLabel="Remove" busyLabel="Removing…" tone="danger" onConfirm={remove} onClose={() => setConfirmRemove(false)}>
-          <p>Your initials are shown instead.</p>
+          <p>The first letter of your name is shown instead.</p>
         </ConfirmDialog>
       )}
     </div>

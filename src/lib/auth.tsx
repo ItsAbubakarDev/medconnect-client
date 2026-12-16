@@ -28,6 +28,9 @@ interface AuthContextValue {
   /** The profile's full_name; null until loaded or if not filled in yet. */
   displayName: string | null;
   profileLoaded: boolean;
+  /** Signed in, but the emailed code hasn't been entered: the API refuses everything but
+   * confirming the account (see /verify). False until the account has been read. */
+  needsVerification: boolean;
   /** Sign in with an email address or a mobile number. */
   login(identifier: string, password: string): Promise<Session>;
   register(contact: { email?: string; phone?: string }, password: string, role: Role, pmdcNumber?: string, fullName?: string): Promise<Session>;
@@ -136,6 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     actingContext.doctorId = session?.view === "assistant" ? (session.assistantFor?.doctor_id ?? null) : null;
   }, [session]);
 
+  const needsVerification = Boolean(session && account?.id === session.userId && account.needs_verification);
+
   const status = access === undefined ? "loading" : session ? "authenticated" : "anonymous";
 
   const [profile, setProfile] = useState<{ key: string; name: string | null } | null>(null);
@@ -143,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const profileKey = session ? `${session.view}-${session.userId}-${profileVersion}` : null;
 
   useEffect(() => {
-    if (!session || !profileKey) return;
+    if (!session || !profileKey || needsVerification) return;
     let cancelled = false;
     const path = session.view === "doctor" ? "/doctors/me" : "/patients/me";
     api<DoctorProfile | PatientProfile>(path)
@@ -152,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [session, profileKey]);
+  }, [session, profileKey, needsVerification]);
 
   const current = profile && profile.key === profileKey ? profile : null;
 
@@ -230,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       account,
       displayName: current?.name ?? null,
       profileLoaded: current !== null,
+      needsVerification,
       login,
       register,
       logout,
@@ -238,7 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reloadAccount: loadAccount,
       setView,
     }),
-    [status, session, account, current, login, register, logout, logoutAll, reloadProfile, loadAccount, setView],
+    [status, session, account, current, needsVerification, login, register, logout, logoutAll, reloadProfile, loadAccount, setView],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

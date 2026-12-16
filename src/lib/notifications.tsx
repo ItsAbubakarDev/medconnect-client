@@ -162,8 +162,8 @@ function LiveNotifications({ children }: { children: ReactNode }) {
 }
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
-  if (!session) return <>{children}</>;
+  const { session, needsVerification } = useAuth();
+  if (!session || needsVerification) return <>{children}</>;
   // Keyed by user, so signing in as someone else starts from a clean slate.
   return <LiveNotifications key={`${session.role}-${session.userId}`}>{children}</LiveNotifications>;
 }

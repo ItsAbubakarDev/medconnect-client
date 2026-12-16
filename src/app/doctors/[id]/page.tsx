@@ -96,7 +96,7 @@ function DoctorProfile() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const search = useSearchParams();
-  const { status, session, displayName, profileLoaded } = useAuth();
+  const { status, session, displayName, profileLoaded, needsVerification } = useAuth();
   const ref = useDiscovery();
 
   const [doctor, setDoctor] = useState<{ id: string; data?: DoctorPublic; error?: string } | null>(null);
@@ -119,7 +119,7 @@ function DoctorProfile() {
   const [bookError, setBookError] = useState<string | null>(null);
   // Who it's for: the account holder (null) or one of their family members. Any account with
   // the patient role books (a doctor books care for themselves the same way).
-  const canBook = Boolean(session?.roles.includes("patient"));
+  const canBook = Boolean(session?.roles.includes("patient")) && !needsVerification;
   const { family } = useFamily(canBook);
   const [forId, setForId] = useState<number | null>(null);
   const forPerson = family?.people.find((p) => p.id === forId) ?? family?.people[0] ?? null;
@@ -640,6 +640,8 @@ function DoctorProfile() {
 
                   {status === "loading" ? null : !session ? (
                     <ButtonLink href={`/login?next=${encodeURIComponent(`/doctors/${id}`)}`} variant="accent" size="lg" className="w-full">Log in to book</ButtonLink>
+                  ) : needsVerification ? (
+                    <ButtonLink href={`/verify?next=${encodeURIComponent(`/doctors/${id}`)}`} variant="accent" size="lg" className="w-full">Confirm your email to book</ButtonLink>
                   ) : !canBook ? (
                     <Alert tone="info">This account can&apos;t book appointments.</Alert>
                   ) : needsName ? (

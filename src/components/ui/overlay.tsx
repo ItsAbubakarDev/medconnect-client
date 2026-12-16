@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
 import { useFocusTrap } from "@/lib/use-focus-trap";
@@ -15,19 +16,34 @@ import { IconButton } from "./primitives";
  *
  * `DialogShell` is the visual layer only — for components that already manage their own
  * keyboard behaviour (ConfirmDialog, EntryDialog …). `Dialog` and `Drawer` add the behaviour.
+ *
+ * They render at the end of <body>, wherever they're used: `fixed` means "fixed to the screen"
+ * only until some ancestor has a backdrop-filter or transform, and then it means "fixed to that
+ * ancestor". The header is blurred, so a dialog opened from it was squeezed into the header.
  */
 
+/** Puts an overlay at the end of <body>. (Overlays only ever open in the browser.) */
+function toBody(overlay: ReactNode) {
+  return typeof document === "undefined" ? null : createPortal(overlay, document.body);
+}
+
 let locks = 0;
-/** Stops the page behind an overlay from scrolling (works with stacked overlays). */
+/** The page's own overflow, from before the first of the open overlays locked it. */
+let unlocked = "";
+/**
+ * Stops the page behind an overlay from scrolling. Works with stacked overlays, whichever
+ * order they close in: logging out from the phone menu closes the menu and the question over
+ * it together.
+ */
 export function useLockBodyScroll(active = true) {
   useEffect(() => {
     if (!active) return;
+    if (locks === 0) unlocked = document.body.style.overflow;
     locks += 1;
-    const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       locks -= 1;
-      if (locks === 0) document.body.style.overflow = previous;
+      if (locks === 0) document.body.style.overflow = unlocked;
     };
   }, [active]);
 }
@@ -110,7 +126,7 @@ export function DialogShell({
   panelClassName?: string;
   padded?: boolean;
 }) {
-  return (
+  return toBody(
     <div
       className={cx("fixed inset-0 z-(--z-modal) flex items-end justify-center bg-ink/50 backdrop-blur-[2px] animate-fade-in sm:items-center sm:p-4", className)}
       onMouseDown={(e) => {
@@ -134,7 +150,7 @@ export function DialogShell({
       >
         {children}
       </div>
-    </div>
+    </div>,
   );
 }
 
@@ -234,7 +250,7 @@ export function Drawer({
     left: "inset-y-0 left-0 h-dvh w-full animate-slide-in-right [animation-direction:reverse]",
     bottom: "inset-x-0 bottom-0 max-h-[85dvh] w-full rounded-t-card animate-slide-in-up",
   }[side];
-  return (
+  return toBody(
     <div
       className="fixed inset-0 z-(--z-modal) bg-ink/50 backdrop-blur-[2px] animate-fade-in"
       onMouseDown={(e) => {
@@ -262,6 +278,6 @@ export function Drawer({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
         {footer && <div className="flex gap-2 border-t border-line bg-surface-tint px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))] sm:px-5">{footer}</div>}
       </div>
-    </div>
+    </div>,
   );
 }

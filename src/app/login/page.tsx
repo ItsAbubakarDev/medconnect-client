@@ -9,12 +9,8 @@ import { AuthCard } from "@/components/auth-card";
 import { Alert, Button, Field, Input, PageLoading, PasswordInput } from "@/components/ui";
 import { messageOf } from "@/lib/api";
 import { dashboardPath, useAuth } from "@/lib/auth";
+import { safeNext } from "@/lib/safe-next";
 import { formatCountdown, useRetryCooldown } from "@/lib/use-retry-cooldown";
-
-/** Only same-site paths are honoured, so ?next= can't bounce users to another site. */
-function safeNext(next: string | null): string | null {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
-}
 
 function LoginForm() {
   const { login } = useAuth();
