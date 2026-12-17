@@ -15,22 +15,63 @@ const FIELD_LABELS: Record<string, string> = {
   specialty: "your specialty",
   qualifications: "your qualifications",
   pmdc_number: "your PMDC registration number",
+  pmdc_registration_type: "your PMDC registration type",
+  documents: "a copy of your degree or PMDC certificate",
+  practice: "where you consult (a clinic, or online)",
   city: "your city (or offer online consultations)",
 };
 
-function listOf(fields: string[]): string {
+/** "your specialty and a copy of your degree…", for what `missing_fields` names. */
+export function listOf(fields: string[]): string {
   const names = fields.map((f) => FIELD_LABELS[f] ?? f.replace(/_/g, " "));
   return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 const STEPS = ["Draft", "Submitted", "Verified"];
 
+/** Can be sent for review now: complete, and not already waiting, verified or suspended. */
+export function canSubmit(p: DoctorProfile): boolean {
+  return p.missing_fields.length === 0 && ["draft", "rejected", "expired"].includes(p.verification_status);
+}
+
+/** Sends the profile, with its documents, to Hamara Doctor's reviewers (after asking). */
+export function SubmitForReview({ profile, onChange, onClose }: { profile: DoctorProfile; onChange: (p: DoctorProfile) => void; onClose: () => void }) {
+  return (
+    <ConfirmDialog
+      title="Send your profile for verification?"
+      confirmLabel="Send for verification"
+      busyLabel="Sending…"
+      cancelLabel="Not yet"
+      onConfirm={async () => {
+        onChange(await api<DoctorProfile>("/doctors/me/verification", { method: "POST" }));
+        onClose();
+      }}
+      onClose={onClose}
+    >
+      <p>
+        Hamara Doctor checks your documents, and your name and PMDC registration number ({profile.pmdc_number}) on the PMDC
+        register. Until then, patients can&apos;t find or book you.
+      </p>
+      <p>Once verified, your name and PMDC number can only be changed by contacting Hamara Doctor support.</p>
+    </ConfirmDialog>
+  );
+}
+
 /**
  * Where the doctor's profile stands with Hamara Doctor's check: patients can find and book a
  * doctor only once an admin has verified their PMDC registration. Shows what to do next —
  * complete the profile, submit it, wait, fix and resubmit — and nothing once verified.
+ * `onProfilePage`: shown on the profile page itself, so it doesn't link there.
  */
-export function VerificationBanner({ profile, onChange }: { profile: DoctorProfile; onChange: (p: DoctorProfile) => void }) {
+export function VerificationBanner({
+  profile,
+  onChange,
+  onProfilePage = false,
+}: {
+  profile: DoctorProfile;
+  onChange: (p: DoctorProfile) => void;
+  onProfilePage?: boolean;
+}) {
   const [confirming, setConfirming] = useState(false);
   const status = profile.verification_status;
   if (status === "verified") return null;
@@ -38,17 +79,22 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
 
   const submit = (
     <Button size="sm" icon={<ShieldCheck aria-hidden />} onClick={() => setConfirming(true)}>
-      {status === "rejected" ? "Submit again" : "Submit for review"}
+      {status === "draft" ? "Send for verification" : "Send again"}
     </Button>
   );
-  const editLink = (
+  const editLink = !onProfilePage && (
     <Link href="/doctor/profile" className="font-semibold underline">
       Edit profile
     </Link>
   );
-  const editButton = (
+  const editButton = !onProfilePage && (
     <ButtonLink href="/doctor/profile" variant="secondary" size="sm">
       Edit profile
+    </ButtonLink>
+  );
+  const practiceButton = profile.missing_fields.includes("practice") && (
+    <ButtonLink href="/doctor/practices" variant="secondary" size="sm">
+      Add where you consult
     </ButtonLink>
   );
 
@@ -68,18 +114,18 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
     body = (
       <Alert tone="info" title="Your profile is under review.">
         <p>
-          Hamara Doctor is checking your PMDC registration
+          Hamara Doctor is checking your documents and PMDC registration
           {profile.verification_submitted_at ? ` (submitted ${formatDate(profile.verification_submitted_at.slice(0, 10))})` : ""}.
           Patients can find and book you once it&apos;s verified — you&apos;ll get a notification.
         </p>
       </Alert>
     );
-  } else if (status === "rejected") {
+  } else if (status === "rejected" || status === "expired") {
     body = (
-      <Alert tone="error" title="Your profile wasn't verified.">
-        {profile.verification_note && <p>Reason: {profile.verification_note}</p>}
+      <Alert tone="error" title={status === "expired" ? "Your PMDC registration has expired." : "Your profile wasn't verified."}>
+        {profile.verification_note && <p>{status === "expired" ? "" : "Reason: "}{profile.verification_note}</p>}
         <p className="mt-1">
-          {complete ? "Fix what's needed in your profile, then submit it again. " : `Add ${listOf(profile.missing_fields)}, then submit it again. `}
+          {complete ? "Fix what's needed in your profile, then send it again. " : `Add ${listOf(profile.missing_fields)}, then send it again. `}
           {editLink}
         </p>
       </Alert>
@@ -87,6 +133,7 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
     actions = (
       <>
         {complete && submit}
+        {practiceButton}
         {editButton}
       </>
     );
@@ -94,15 +141,20 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
     body = (
       <Alert tone="warning" title="Patients can't find you yet.">
         <p>
-          Add {listOf(profile.missing_fields)}, then submit your profile for review. {editLink}
+          Add {listOf(profile.missing_fields)}, then send your profile for verification. {editLink}
         </p>
       </Alert>
     );
-    actions = editButton;
+    actions = (practiceButton || editButton) && (
+      <>
+        {practiceButton}
+        {editButton}
+      </>
+    );
   } else {
     body = (
-      <Alert tone="info" title="Your profile is ready to submit.">
-        <p>Hamara Doctor checks your PMDC registration before patients can find and book you.</p>
+      <Alert tone="info" title="Your profile is ready to send.">
+        <p>It isn&apos;t with us yet. Send it, and Hamara Doctor checks your documents and PMDC registration before patients can find and book you.</p>
       </Alert>
     );
     actions = (
@@ -114,7 +166,7 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
   }
 
   return (
-    <Card as="section" className="mt-6">
+    <Card as="section" className={onProfilePage ? undefined : "mt-6"}>
       <div className="flex gap-6">
         <div className="min-w-0 flex-1 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -126,24 +178,7 @@ export function VerificationBanner({ profile, onChange }: { profile: DoctorProfi
         </div>
         <Illustration name="shield" className="hidden h-28 shrink-0 self-center md:block" />
       </div>
-      {confirming && (
-        <ConfirmDialog
-          title="Submit your profile for review?"
-          confirmLabel="Submit for review"
-          busyLabel="Submitting…"
-          onConfirm={async () => {
-            onChange(await api<DoctorProfile>("/doctors/me/verification", { method: "POST" }));
-            setConfirming(false);
-          }}
-          onClose={() => setConfirming(false)}
-        >
-          <p>
-            Hamara Doctor checks your name and PMDC registration number ({profile.pmdc_number}) on the PMDC register. Until
-            then, patients can&apos;t find or book you.
-          </p>
-          <p>Once verified, your name and PMDC number can only be changed by contacting Hamara Doctor support.</p>
-        </ConfirmDialog>
-      )}
+      {confirming && <SubmitForReview profile={profile} onChange={onChange} onClose={() => setConfirming(false)} />}
     </Card>
   );
 }

@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SubmitForReview, VerificationBanner, canSubmit, listOf } from "@/components/doctor-verification";
 import { MultiPicker } from "@/components/multi-picker";
 import { PhotoUpload } from "@/components/photo-upload";
 import { RequireRole } from "@/components/require-role";
@@ -52,7 +53,11 @@ function formOf(profile: DoctorProfile) {
   };
 }
 
-function Documents() {
+/**
+ * The doctor's proof (degree, PMDC certificate). `onChanged` re-reads the profile, since a
+ * document may have been the last thing missing: then the doctor is asked to send it for review.
+ */
+function Documents({ profile, onChanged }: { profile: DoctorProfile; onChanged: (uploaded: boolean) => Promise<void> }) {
   const [docs, setDocs] = useState<DoctorDocument[] | null>(null);
   const [kind, setKind] = useState<keyof typeof DOC_KINDS>("degree");
   const [busy, setBusy] = useState(false);
@@ -75,6 +80,7 @@ function Documents() {
       form.append("kind", kind);
       await api("/doctors/me/documents", { method: "POST", body: form });
       await load();
+      await onChanged(true);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -86,17 +92,22 @@ function Documents() {
   async function open(doc: DoctorDocument) {
     setOpening(doc.id);
     setError(null);
+    const tab = window.open("", "_blank"); // now, in the click: opened after the download it would be blocked
     try {
       const blob = await api<Blob>(`/doctors/me/documents/${doc.id}/file`, { responseType: "blob" });
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener");
+      if (tab) tab.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
+      tab?.close();
       setError(`Couldn't open ${doc.original_filename}: ${messageOf(e)}`);
     } finally {
       setOpening(null);
     }
   }
+
+  const underReview = profile.verification_status === "pending";
+  const unsent = docs !== null && docs.length > 0 && ["draft", "rejected", "expired"].includes(profile.verification_status);
 
   return (
     <Card as="section">
@@ -130,13 +141,21 @@ function Documents() {
                 <Button size="sm" variant="outline" loading={opening === d.id} onClick={() => open(d)}>
                   Open
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setRemoving(d)}>
-                  Remove
-                </Button>
+                {!underReview && (
+                  <Button size="sm" variant="ghost" onClick={() => setRemoving(d)}>
+                    Remove
+                  </Button>
+                )}
               </span>
             </li>
           ))}
         </ul>
+      )}
+      {underReview && <p className="mt-3 text-sm text-slate-600">Sent to Hamara Doctor. They can&apos;t be removed while we check them.</p>}
+      {unsent && profile.missing_fields.length > 0 && (
+        <Alert tone="warning" className="mt-3">
+          Saved, but not sent to Hamara Doctor yet. Still needed: {listOf(profile.missing_fields)}.
+        </Alert>
       )}
       <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,14rem)_auto] sm:items-end">
         <Field label="Document type" htmlFor="doc-kind">
@@ -174,6 +193,7 @@ function Documents() {
             try {
               await api(`/doctors/me/documents/${removing.id}`, { method: "DELETE" });
               await load();
+              await onChanged(false);
             } catch (e) {
               setError(messageOf(e));
             }
@@ -196,6 +216,7 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
   const [conditions, setConditions] = useState<string[]>(initial.conditions ?? []);
   const [procedures, setProcedures] = useState<string[]>(initial.procedures ?? []);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const snapshot = JSON.stringify([form, languages, conditions, procedures]);
   const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
@@ -239,11 +260,10 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
       setProcedures(saved.procedures);
       reloadProfile();
       const more = saved.missing_fields.length
-        ? ` Still needed before you can submit it: ${saved.missing_fields.map((f) => f.replace(/_/g, " ")).join(", ")}.`
-        : saved.verification_status === "draft" || saved.verification_status === "rejected" || saved.verification_status === "expired"
-          ? " Next, submit it for review from your dashboard."
-          : "";
+        ? ` Still needed before you can send it for verification: ${listOf(saved.missing_fields)}.`
+        : "";
       setMessage({ tone: "success", text: `Profile saved.${more}` });
+      if (canSubmit(saved)) setSending(true);
     } catch (err) {
       setMessage({ tone: "error", text: messageOf(err) });
     } finally {
@@ -259,9 +279,10 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
       {welcome && profile.missing_fields.length > 0 && (
         <Alert tone="info">
           Welcome to Hamara Doctor! Fill in your profile, upload a verification document, add where you consult (Clinics &amp; fees)
-          and set your hours, then submit your profile for review from your dashboard.
+          and set your hours, then send your profile for verification.
         </Alert>
       )}
+      <VerificationBanner profile={profile} onChange={setProfile} onProfilePage />
       <Card as="section">
         <h2 className="mb-3 text-h3">Photo</h2>
         <PhotoUpload
@@ -377,7 +398,15 @@ function ProfileForm({ profile: initial, welcome }: { profile: DoctorProfile; we
           </div>
         </form>
       </Card>
-      <Documents />
+      <Documents
+        profile={profile}
+        onChanged={async (uploaded) => {
+          const fresh = await api<DoctorProfile>("/doctors/me");
+          setProfile(fresh);
+          if (uploaded && canSubmit(fresh)) setSending(true);
+        }}
+      />
+      {sending && <SubmitForReview profile={profile} onChange={setProfile} onClose={() => setSending(false)} />}
     </div>
   );
 }
