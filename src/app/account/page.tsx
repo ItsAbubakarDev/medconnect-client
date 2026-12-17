@@ -122,7 +122,7 @@ function ContactForm({ account, onSaved }: { account: Account; onSaved: (a: Acco
         body: { email: email.trim() || null, phone: phone.trim() || null, current_password: password },
       });
       setPassword("");
-      setMessage({ tone: "success", text: "Saved. A changed email or number needs to be confirmed again." });
+      setMessage({ tone: "success", text: "Saved. A changed email needs to be confirmed again." });
       onSaved(saved);
     } catch (err) {
       setMessage({ tone: "error", text: messageOf(err) });
@@ -252,9 +252,8 @@ function AccountPage() {
             <dt className="text-sm text-slate-500">Mobile number</dt>
             <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 break-all font-medium text-ink">{me.phone ?? "—"}</span>
-              {me.phone && <Verified at={me.phone_verified_at} />}
             </dd>
-            {/* No way to confirm a number yet: there's no SMS provider to send the code. */}
+            {/* No confirmed/not confirmed here: there's no SMS provider to send a number a code. */}
           </div>
         </dl>
         {editing ? (

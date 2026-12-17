@@ -62,6 +62,18 @@ export function linksFor(session: Session | null): NavItem[] {
   return linksByRole[session.role];
 }
 
+/**
+ * The header's links. Patients get their appointments and the ways to find care; doctors and
+ * their assistants get their own work pages, so the two sides look different at a glance. (The
+ * public pages stay in the phone menu and the footer.)
+ */
+export function topLinksFor(session: Session | null): NavItem[] {
+  if (!session) return PUBLIC_LINKS;
+  if (session.view === "assistant") return linksFor(session);
+  if (session.role === "doctor") return linksByRole.doctor.slice(0, 3);
+  return [linksByRole.patient[0], ...PUBLIC_LINKS];
+}
+
 /** True when `path` is this link's page or a page beneath it (the dashboard root only matches exactly). */
 export function isActive(href: string, path: string | null, root: string): boolean {
   if (!path) return false;

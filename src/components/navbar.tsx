@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, LogOut, Menu, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Stethoscope, UserCog, UserRound } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 
-import { dashboardPath, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
+import type { Session } from "@/lib/auth";
 import { useCall } from "@/lib/call";
 import { useHasUnsavedChanges } from "@/lib/leave-guard";
 import { useIsClient } from "@/lib/use-is-client";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { Logo } from "./logo";
-import { PUBLIC_LINKS, isActive, linksFor } from "./nav-links";
+import { PUBLIC_LINKS, isActive, linksFor, topLinksFor } from "./nav-links";
 import type { NavItem } from "./nav-links";
 import { NotificationBell } from "./notifications";
 import { Button, ButtonLink, Container, Drawer, IconButton, cx, focusRing } from "./ui";
@@ -58,6 +59,25 @@ function ViewSwitch({ onSwitched, className = "" }: { onSwitched: () => void; cl
   );
 }
 
+const SIDES = {
+  patient: { label: "Patient", tone: "bg-brand-100 text-brand-800", icon: UserRound },
+  doctor: { label: "Doctor", tone: "bg-brand-900 text-white", icon: Stethoscope },
+  assistant: { label: "Assistant", tone: "bg-accent-100 text-accent-800", icon: UserCog },
+};
+
+/** Which side of the app this is, beside the logo on every page and screen size. */
+function SideBadge({ session }: { session: Session }) {
+  const { label, tone, icon: Icon } = SIDES[session.view];
+  return (
+    <span className={cx("inline-flex shrink-0 items-center gap-1 rounded-pill px-2 py-1 text-xs font-bold sm:px-2.5", tone)}>
+      {/* On the narrowest phones there's only room for the icon. */}
+      <Icon className="size-3.5 min-[375px]:hidden sm:block" aria-hidden />
+      <span className="sr-only">You are using the site as: </span>
+      <span className="max-[374px]:sr-only">{label}</span>
+    </span>
+  );
+}
+
 /** What else logging out ends: a video call in progress, unsaved changes on the page. */
 export function LogoutNote() {
   const { call } = useCall();
@@ -72,7 +92,10 @@ export function LogoutNote() {
 }
 
 function TopLinks({ links, activePath }: { links: NavItem[]; activePath: string | null }) {
-  return links.map((l) => {
+  // An account with two sides also has the Patient / Doctor switch up here, which leaves no
+  // room for a fourth link on the smallest laptops.
+  const crowded = (useAuth().session?.roles.length ?? 0) > 1;
+  return links.map((l, i) => {
     const active = isActive(l.href, activePath, l.href);
     return (
       <Link
@@ -80,6 +103,7 @@ function TopLinks({ links, activePath }: { links: NavItem[]; activePath: string 
         href={l.href}
         aria-current={active ? "page" : undefined}
         className={cx(
+          crowded && i > 2 && "max-[1099px]:hidden",
           "inline-flex min-h-10 items-center whitespace-nowrap rounded-field px-3 text-sm font-semibold transition-colors duration-150",
           active ? "bg-brand-50 text-brand-800" : "text-slate-700 hover:bg-slate-100 hover:text-ink",
           focusRing,
@@ -141,12 +165,8 @@ export function Navbar() {
   }, []);
 
   const roleLinks = linksFor(session);
-  const dashboardLink: NavItem | null = session
-    ? { href: dashboardPath(session.view), label: session.role === "doctor" ? "Dashboard" : "My appointments", icon: null }
-    : null;
-  // The header shows the public links plus the way into the signed-in area; the full
-  // role menu lives in the dashboard sidebar and in the phone drawer.
-  const topLinks: NavItem[] = dashboardLink ? [dashboardLink, ...PUBLIC_LINKS.filter((l) => l.href !== dashboardLink.href)] : PUBLIC_LINKS;
+  // The full role menu lives in the dashboard sidebar and in the phone drawer.
+  const topLinks = topLinksFor(session);
   const close = () => setOpen(false);
 
   async function handleLogout() {
@@ -198,8 +218,9 @@ export function Navbar() {
         scrolled ? "border-transparent shadow-header" : "border-line",
       )}
     >
-      <Container className="flex h-(--header-h) items-center gap-3">
+      <Container className="flex h-(--header-h) items-center gap-1.5 min-[375px]:gap-3">
         <Logo />
+        {session && <SideBadge session={session} />}
         <nav aria-label="Main" className="ml-4 hidden items-center gap-1 lg:flex">
           {top}
         </nav>
